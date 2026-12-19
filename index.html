@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clims">
+<meta name="theme-color" content="#0d1017">
+<title>Clims</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231fd6a8'/%3E%3Ctext x='50' y='68' font-size='56' text-anchor='middle' fill='%2304121f'%3E%E2%9D%84%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+  :root { --bg: #0d1017; --card: #171b26; --card2: #262d42; --txt: #eef1f8; --mut: #8b93a7; --acc: #7cc4ff; --on: #1fd6a8; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  html, body { margin: 0; background: var(--bg); color: var(--txt); font: 16px/1.4 -apple-system, system-ui, sans-serif; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+  body { padding: max(16px, env(safe-area-inset-top)) 16px 40px; max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 8px 2px 16px; display: flex; justify-content: space-between; align-items: center; }
+  h1 small { font-size: 13px; font-weight: 400; color: var(--mut); }
+  button { font: inherit; color: var(--txt); background: var(--card2); border: 0; border-radius: 14px; padding: 12px 0; cursor: pointer; transition: transform .08s; }
+  button:active { transform: scale(.95); }
+  .clim { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
+  .top { display: flex; align-items: center; justify-content: space-between; }
+  .nom { font-weight: 700; font-size: 19px; }
+  .piece { color: var(--mut); font-size: 14px; margin-top: 2px; }
+  .onoff { width: 104px; font-weight: 700; padding: 14px 0; }
+  .onoff.on { background: var(--on); color: #04121f; }
+  .temp { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .temp button { flex: 0 0 70px; font-size: 26px; padding: 8px 0; }
+  .val { flex: 1; text-align: center; font-size: 44px; font-weight: 300; }
+  .opts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+  .opts button { padding: 11px 0; font-size: 12px; }
+  .opts button.sel { background: var(--acc); color: #04121f; font-weight: 700; }
+  .lbl { font-size: 12px; color: var(--mut); margin: 12px 2px 0; }
+  .off .temp, .off .opts, .off .lbl { opacity: .45; }
+  .msg { color: var(--mut); padding: 10px 2px; font-size: 14px; }
+  .err { color: #ff8b8b; }
+  form { background: var(--card); border-radius: 20px; padding: 18px; }
+  form p { margin: 0 0 14px; color: var(--mut); font-size: 14px; }
+  input { width: 100%; font: inherit; font-size: 16px; color: var(--txt); background: var(--bg); border: 1px solid #2a3145; border-radius: 12px; padding: 13px; margin-bottom: 10px; outline: none; }
+  input:focus { border-color: var(--acc); }
+  form button { width: 100%; background: var(--on); color: #04121f; font-weight: 700; padding: 14px 0; }
+  .foot { text-align: center; margin-top: 20px; }
+  .foot button { background: none; color: var(--mut); font-size: 13px; text-decoration: underline; padding: 6px; }
+  .busy { opacity: .6; pointer-events: none; }
+</style>
+</head>
+<body>
+<h1>❄ Mes clims <small id="st"></small></h1>
+<div id="app"><div class="msg">Chargement…</div></div>
+<div class="foot" id="foot" hidden><button id="logout">Se déconnecter</button></div>
+
+<script>
+{
+const USER = 'https://user-field-eu.aylanetworks.com', ADS = 'https://ads-eu.aylanetworks.com';
+const APP = { app_id: 'FGLair-eu-id', app_secret: 'FGLair-eu-gpFbVBRoiJ8E3QWJ-QRULLL3j3U' };
+const NOMS = { AC000W003152860: 'Salon', AC000W003112764: 'Chambre' };
+const ORDRE = ['AC000W003152860', 'AC000W003112764'];
+const MODES = [[6, '🔥 Chaud'], [3, '❄ Froid'], [2, 'Auto'], [4, '💧 Sec'], [5, '🌀 Ventil']];
+const FANS = [[4, 'Auto'], [0, 'Silence'], [1, '1'], [2, '2'], [3, '3']];
+const app = document.getElementById('app'), st = document.getElementById('st');
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const buzz = () => navigator.vibrate && navigator.vibrate(12);
+
+async function req(method, url, body, token) {
+  const h = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  if (token) h.Authorization = 'auth_token ' + token;
+  const r = await fetch(url, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = t; }
+  if (!r.ok) { const e = new Error(r.status === 401 ? 'Identifiants refusés' : 'Erreur ' + r.status); e.status = r.status; throw e; }
+  return d;
+}
+function save(d) {
+  store.set('access', d.access_token); store.set('refresh', d.refresh_token);
+  store.set('exp', String(Date.now() + (d.expires_in || 3600) * 1000));
+}
+async function token(force) {
+  const a = store.get('access'), exp = +store.get('exp') || 0;
+  if (!force && a && exp > Date.now() + 60000) return a;
+  const rf = store.get('refresh');
+  if (!rf) throw Object.assign(new Error('login'), { login: true });
+  try { save(await req('POST', USER + '/users/refresh_token.json', { user: { refresh_token: rf } })); return store.get('access'); }
+  catch { throw Object.assign(new Error('login'), { login: true }); }
+}
+async function api(method, path, body) {
+  let t = await token();
+  try { return await req(method, ADS + path, body, t); }
+  catch (e) { if (e.status === 401) { t = await token(true); return req(method, ADS + path, body, t); } throw e; }
+}
+
+function loginForm(err) {
+  document.getElementById('foot').hidden = true; st.textContent = '';
+  app.innerHTML = `<form id="f"><p>Connectez-vous une seule fois avec votre compte FGLair. Le mot de passe n'est pas gardé : seul un jeton de connexion reste dans ce téléphone.</p>
+    <input id="em" type="email" placeholder="E-mail FGLair" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    <input id="pw" type="password" placeholder="Mot de passe FGLair" autocomplete="current-password" required>
+    <button>Se connecter</button>${err ? `<div class="msg err">${esc(err)}</div>` : ''}</form>`;
+  document.getElementById('f').onsubmit = async e => {
+    e.preventDefault(); const f = e.target; f.classList.add('busy');
+    try {
+      save(await req('POST', USER + '/users/sign_in.json', { user: { email: document.getElementById('em').value.trim(), password: document.getElementById('pw').value, application: APP } }));
+      load();
+    } catch (x) { loginForm(x.status === 401 ? 'E-mail ou mot de passe incorrect.' : 'Connexion impossible : ' + x.message); }
+  };
+}
+
+let data = [], timers = {}, busy = 0;
+async function etat(dsn) {
+  const l = await api('GET', `/apiv1/dsns/${dsn}/properties.json`);
+  const p = {}; for (const x of l) p[x.property.name] = x.property.value;
+  const t = p.display_temperature;
+  return { dsn, mode: p.operation_mode, consigne: p.adjust_temperature != null ? p.adjust_temperature / 10 : 20, ventil: p.fan_speed, balayage: p.af_vertical_swing, piece: t ? Math.round((t / 100 - 50) * 2) / 2 : null };
+}
+async function load() {
+  busy++; st.textContent = '…';
+  try {
+    const devs = (await api('GET', '/apiv1/devices.json')).map(x => x.device);
+    devs.sort((a, b) => ORDRE.indexOf(a.dsn) - ORDRE.indexOf(b.dsn));
+    data = await Promise.all(devs.map(async d => ({ ...(await etat(d.dsn)), enLigne: d.connection_status === 'Online' })));
+    draw(); st.textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    document.getElementById('foot').hidden = false;
+  } catch (e) {
+    if (e.login) loginForm(); else { st.textContent = ''; app.innerHTML = `<div class="msg err">Pas de réponse du serveur Fujitsu (${esc(e.message)}). Vérifiez la connexion internet du téléphone.</div>`; }
+  }
+  busy--;
+}
+async function set(dsn, prop, value) {
+  buzz(); st.textContent = '…';
+  try { await api('POST', `/apiv1/dsns/${dsn}/properties/${prop}/datapoints.json`, { datapoint: { value } }); }
+  catch (e) { if (e.login) return loginForm(); st.textContent = 'échec'; return; }
+  setTimeout(load, 1500);
+}
+function draw() {
+  if (!data.length) { app.innerHTML = '<div class="msg">Aucune clim sur ce compte.</div>'; return; }
+  app.innerHTML = data.map((c, i) => {
+    const on = c.mode !== 0;
+    return `<div class="clim ${on ? '' : 'off'}" data-i="${i}">
+      <div class="top"><div><div class="nom">${esc(NOMS[c.dsn] || 'Clim')}</div>
+        <div class="piece">${c.enLigne ? (c.piece != null ? 'Pièce : ' + c.piece + ' °C' : 'En ligne') : '⚠ Hors ligne'}</div></div>
+        <button class="onoff ${on ? 'on' : ''}" data-a="onoff">${on ? 'Allumée' : 'Éteinte'}</button></div>
+      <div class="temp"><button data-a="t" data-d="-0.5">−</button><div class="val">${c.consigne.toFixed(1).replace('.', ',')}°</div><button data-a="t" data-d="0.5">+</button></div>
+      <div class="lbl">Mode</div>
+      <div class="opts">${MODES.map(([v, t]) => `<button data-a="mode" data-v="${v}" class="${c.mode === v ? 'sel' : ''}">${t}</button>`).join('')}</div>
+      <div class="lbl">Ventilation</div>
+      <div class="opts">${FANS.map(([v, t]) => `<button data-a="fan" data-v="${v}" class="${c.ventil === v ? 'sel' : ''}">${t}</button>`).join('')}</div>
+      <div class="opts" style="grid-template-columns:1fr"><button data-a="swing" class="${c.balayage ? 'sel' : ''}">↕ Balayage ${c.balayage ? 'activé' : 'désactivé'}</button></div>
+    </div>`;
+  }).join('');
+}
+app.addEventListener('click', e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const c = data[+b.closest('.clim').dataset.i]; const a = b.dataset.a;
+  if (a === 'onoff') {
+    if (c.mode !== 0) { store.set('mode_' + c.dsn, c.mode); set(c.dsn, 'operation_mode', 0); }
+    else set(c.dsn, 'operation_mode', +(store.get('mode_' + c.dsn) || 6));
+  } else if (a === 'mode') set(c.dsn, 'operation_mode', +b.dataset.v);
+  else if (a === 'fan') set(c.dsn, 'fan_speed', +b.dataset.v);
+  else if (a === 'swing') set(c.dsn, 'af_vertical_swing', c.balayage ? 0 : 1);
+  else if (a === 't') {
+    buzz();
+    c.consigne = Math.max(16, Math.min(30, c.consigne + +b.dataset.d));
+    b.parentNode.querySelector('.val').textContent = c.consigne.toFixed(1).replace('.', ',') + '°';
+    clearTimeout(timers[c.dsn]);
+    timers[c.dsn] = setTimeout(() => { timers[c.dsn] = null; set(c.dsn, 'adjust_temperature', Math.round(c.consigne * 2) / 2 * 10); }, 800);
+  }
+});
+document.getElementById('logout').onclick = () => { ['access', 'refresh', 'exp'].forEach(store.del); loginForm(); };
+let last = 0;
+document.addEventListener('touchend', e => { const n = Date.now(); if (n - last < 350 && !e.target.closest('input')) { e.preventDefault(); e.target.closest('button')?.click(); } last = n; }, { passive: false });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('refresh')) load(); });
+setInterval(() => { if (!document.hidden && !busy && !Object.values(timers).some(Boolean) && store.get('refresh')) load(); }, 30000);
+store.get('refresh') ? load() : loginForm();
+}
+</script>
+</body>
+</html>
