@@ -16,6 +16,8 @@
   body { padding: max(16px, env(safe-area-inset-top)) 16px 40px; max-width: 520px; margin: 0 auto; }
   h1 { font-size: 26px; margin: 8px 2px 16px; display: flex; justify-content: space-between; align-items: center; }
   h1 small { font-size: 13px; font-weight: 400; color: var(--mut); }
+  .hd { display: flex; align-items: center; gap: 10px; }
+  #reload { width: 46px; height: 46px; padding: 0; border-radius: 50%; font-size: 22px; }
   button { font: inherit; color: var(--txt); background: var(--card2); border: 0; border-radius: 14px; padding: 12px 0; cursor: pointer; transition: transform .08s; }
   button:active { transform: scale(.95); }
   .clim { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
@@ -45,7 +47,7 @@
 </style>
 </head>
 <body>
-<h1>❄ Mes clims <small id="st"></small></h1>
+<h1>❄ Mes clims <span class="hd"><small id="st"></small><button id="reload" aria-label="Actualiser">↻</button></span></h1>
 <div id="app"><div class="msg">Chargement…</div></div>
 <div class="foot" id="foot" hidden><button id="logout">Se déconnecter</button></div>
 
@@ -205,6 +207,8 @@ app.addEventListener('click', e => {
     timers[c.dsn] = setTimeout(() => { timers[c.dsn] = null; set(c.dsn, 'adjust_temperature', Math.round(c.consigne * 2) / 2 * 10); }, 800);
   }
 });
+// ↻ : recharge toute la page (nouvelle version comprise) ; l'icône de l'écran d'accueil n'a pas de bouton Actualiser.
+document.getElementById('reload').onclick = () => { buzz(); location.replace(location.pathname + '?v=' + Date.now()); };
 document.getElementById('logout').onclick = () => { ['access', 'refresh', 'exp'].forEach(store.del); loginForm(); };
 let last = 0;
 document.addEventListener('touchend', e => { const n = Date.now(); if (n - last < 350 && !e.target.closest('input')) { e.preventDefault(); e.target.closest('button')?.click(); } last = n; }, { passive: false });
