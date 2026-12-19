@@ -105,10 +105,13 @@ function loginForm(err) {
     <input id="em" type="email" placeholder="E-mail FGLair" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
     <input id="pw" type="password" placeholder="Mot de passe FGLair" autocomplete="current-password" required>
     <button>Se connecter</button>${err ? `<div class="msg err">${esc(err)}</div>` : ''}</form>`;
+  const em = store.get('email'); if (em) { document.getElementById('em').value = em; }
   document.getElementById('f').onsubmit = async e => {
     e.preventDefault(); const f = e.target; f.classList.add('busy');
     try {
-      save(await req('POST', USER + '/users/sign_in.json', { user: { email: document.getElementById('em').value.trim(), password: document.getElementById('pw').value, application: APP } }));
+      const em = document.getElementById('em').value.trim();
+      save(await req('POST', USER + '/users/sign_in.json', { user: { email: em, password: document.getElementById('pw').value, application: APP } }));
+      store.set('email', em);
       load();
     } catch (x) { loginForm(x.status === 401 ? 'E-mail ou mot de passe incorrect.' : 'Connexion impossible : ' + x.message); }
   };
@@ -214,6 +217,7 @@ let last = 0;
 document.addEventListener('touchend', e => { const n = Date.now(); if (n - last < 350 && !e.target.closest('input')) { e.preventDefault(); e.target.closest('button')?.click(); } last = n; }, { passive: false });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('refresh')) load(); });
 setInterval(() => { if (!document.hidden && !busy && !Object.values(timers).some(Boolean) && store.get('refresh')) load(); }, 30000);
+try { navigator.storage?.persist?.(); } catch {}
 store.get('refresh') ? load() : loginForm();
 }
 </script>
