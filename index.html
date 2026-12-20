@@ -118,7 +118,16 @@ function loginForm(err) {
 }
 
 let data = [], timers = {}, busy = 0;
+// Comme l'appli FGLair : « refresh » demande à la clim de renvoyer ses mesures (température de la pièce en direct).
+const lastRefresh = {};
+function demanderMesures(dsn) {
+  if (Date.now() - (lastRefresh[dsn] || 0) < 60000) return false;
+  lastRefresh[dsn] = Date.now();
+  api('POST', `/apiv1/dsns/${dsn}/properties/refresh/datapoints.json`, { datapoint: { value: 1 } }).catch(() => {});
+  return true;
+}
 async function etat(dsn) {
+  const demande = demanderMesures(dsn);
   const l = await api('GET', `/apiv1/dsns/${dsn}/properties.json?` + PROPS.map(n => 'names[]=' + n).join('&'));
   const p = {}; for (const x of l) p[x.property.name] = x.property.value;
   const t = p.display_temperature;
@@ -138,6 +147,7 @@ async function etat(dsn) {
     } catch {}
   } else if (c.mode > 1) { c.dernier = c.mode; store.set('mode_' + dsn, c.mode); }
   if (!c.dernier) c.dernier = 6;
+  if (demande) setTimeout(() => { if (!document.hidden && !busy) load(); }, 8000); // relit la mesure fraîche
   return c;
 }
 async function load() {
