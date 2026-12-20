@@ -1,0 +1,29 @@
+name: Allumage programmé des clims
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: allumage
+jobs:
+  allumage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Allumer les clims dont l'heure est passée
+        run: node allumage/allumage.js
+        env:
+          AYLA_REFRESH: ${{ secrets.AYLA_REFRESH }}
+      # GitHub coupe les tâches programmées d'un dépôt sans activité depuis 60 jours : on le garde actif.
+      - name: Garder la tâche active
+        run: |
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 3888000 ]; then
+            date -u > allumage/vivant.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add allumage/vivant.txt
+            git commit -m "Garde l'allumage programmé actif"
+            git push
+          fi
