@@ -42,7 +42,7 @@
   .opts button { padding: 11px 0; font-size: 12px; }
   .opts button.sel { background: var(--acc); color: #04121f; font-weight: 700; }
   .lbl { font-size: 12px; color: var(--mut); margin: 12px 2px 0; }
-  .off .temp, .off .opts, .off .lbl { opacity: .45; }
+  .off .temp, .off .opts:not(.mt-opts), .off .lbl:not(.mt-lbl) { opacity: .45; }
   .msg { color: var(--mut); padding: 10px 2px; font-size: 14px; }
   .err { color: #ff8b8b; }
   form { background: var(--card); border-radius: 20px; padding: 18px; }
@@ -64,6 +64,11 @@
   .mt-stop { background: #4a2630; color: #ffb3b3; }
   .mt-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; color: var(--mut); }
   .mt-row input { flex: 1; margin: 0; padding: 9px 10px; color-scheme: dark; }
+  .mt-info small { font-weight: 400; color: var(--mut); font-size: 12px; }
+  .mt-q { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 13px; }
+  .mt-q input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--on); }
+  .mt-go { background: var(--acc); color: #04121f; font-weight: 700; margin-top: 8px; padding: 12px 0 !important; font-size: 15px !important; }
+  .opts .mt-stop { margin-top: 8px; padding: 12px 0; font-size: 15px; }
   .mt-row button { flex: 0 0 64px; padding: 10px 0; background: var(--acc); color: #04121f; font-weight: 700; }
   .retour { background: none; color: var(--acc); padding: 4px 2px 12px; font-size: 16px; }
 </style>
@@ -171,6 +176,9 @@ async function etat(dsn) {
     } catch {}
   } else if (c.mode > 1) { c.dernier = c.mode; store.set('mode_' + dsn, c.mode); }
   if (!c.dernier) c.dernier = 6;
+  for (const k of ['allumage', 'extinction']) {
+    try { c[k] = JSON.parse((await api('GET', `/apiv1/dsns/${dsn}/data/${k}.json`)).datum.value); } catch { c[k] = null; }
+  }
   if (demande) setTimeout(() => { if (!document.hidden && !busy) load(); }, 8000); // relit la mesure fraîche
   return c;
 }
@@ -193,20 +201,31 @@ async function set(dsn, prop, value) {
   catch (e) { if (e.login) return loginForm(); st.textContent = 'échec'; return; }
   setTimeout(load, 1500);
 }
-// Minuteur de la clim elle-même (comme la télécommande) : extinction si elle est allumée, allumage si elle est éteinte.
-// La clim compte en minutes et ne renvoie pas le temps restant : l'heure de fin est gardée dans ce téléphone.
-const hm = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-function minuteur(c, on) {
-  if (!on) return ''; // l'allumage programmé ne passe pas par la clim (testé le 20/12) : seulement l'extinction
-  const actif = on ? c.offT : c.onT, fin = +store.get('fin_' + c.dsn) || 0;
-  const info = actif ? `<div class="mt-info">⏱ ${on ? "S'éteint" : "S'allume"} ${fin > Date.now() ? 'à ' + hm(fin) : 'dans ' + actif + ' min'}</div>` : '';
-  return `<div class="lbl">Minuteur · ${on ? 'éteindre' : 'allumer'}</div>${info}
-    <div class="opts" style="grid-template-columns:repeat(4,1fr)">
-      <button data-a="mt" data-v="30">30 min</button><button data-a="mt" data-v="60">1 h</button><button data-a="mt" data-v="120">2 h</button>
-      ${actif ? '<button data-a="mt" data-v="0" class="mt-stop">Annuler</button>' : '<button data-a="mt" data-v="480">8 h</button>'}
-    </div>
-    <div class="mt-row"><span>${on ? 'Éteindre' : 'Allumer'} à</span><input type="time" class="mt-h" value=""><button data-a="mth">OK</button></div>`;
+// Horaires programmés : rangés dans le cloud Fujitsu (donnée « allumage » ou « extinction » de chaque clim).
+// GitHub (allumage/allumage.js) passe toutes les 5 minutes environ et envoie l'ordre quand l'heure est passée.
+// La minuterie intégrée des clims n'est pas utilisée : testée le 20/12, elle n'éteignait pas la chambre.
+async function programmer(c, key, p) {
+  buzz(); st.textContent = '…';
+  const url = `/apiv1/dsns/${c.dsn}/data/${key}.json`;
+  try {
+    if (!p) { await api('DELETE', url).catch(e => { if (e.status !== 404) throw e; }); }
+    else {
+      const value = JSON.stringify(p);
+      try { await api('PUT', url, { datum: { value } }); }
+      catch (e) { if (e.status !== 404) throw e; await api('POST', `/apiv1/dsns/${c.dsn}/data.json`, { datum: { key, value } }); }
+    }
+    c[key] = p; draw(); st.textContent = p ? 'programmé' : 'annulé';
+  } catch (e) { if (e.login) return loginForm(); st.textContent = 'échec'; }
 }
+function bloc(c, key) {
+  const p = c[key], allume = key === 'allumage', verbe = allume ? 'Allumer' : 'Éteindre';
+  const info = p ? `<div class="mt-info">${allume ? '⏰ S\'allume' : '🌙 S\'éteint'} à ${esc(p.h)}${p.quotidien ? ' tous les jours' : new Date(p.at).toDateString() !== new Date().toDateString() ? ' demain' : ''} <small>(à quelques minutes près)</small></div>` : '';
+  return `<div class="mt-bloc" data-key="${key}"><div class="lbl mt-lbl">${allume ? 'Allumage' : 'Extinction'} programmé${allume ? '' : 'e'}</div>${info}
+    <div class="mt-row"><span>${verbe} à</span><input type="time" class="mt-h" value="${p ? esc(p.h) : ''}">
+      <label class="mt-q"><input type="checkbox" class="mt-chk" ${p && p.quotidien ? 'checked' : ''}> chaque jour</label></div>
+    <div class="opts mt-opts" style="grid-template-columns:${p ? '1fr 1fr' : '1fr'}"><button data-a="prog" class="mt-go">${p ? 'Modifier' : 'Programmer'}</button>${p ? '<button data-a="prog0" class="mt-stop">Annuler</button>' : ''}</div></div>`;
+}
+const minuteur = c => bloc(c, 'allumage') + bloc(c, 'extinction');
 function draw() {
   if (!data.length) { app.innerHTML = '<div class="msg">Aucune clim sur ce compte.</div>'; return; }
   const iv = data.findIndex(c => c.dsn === vue);
@@ -217,7 +236,7 @@ function draw() {
       return `<button class="case ${on ? 'on' : ''}" data-ouvre="${i}">
         <div class="nom">${esc(NOMS[c.dsn] || 'Clim')}</div>
         <div class="gros">${c.piece != null ? c.piece.toString().replace('.', ',') + '°' : '–'}</div>
-        <div class="etat">${!c.enLigne ? '⚠ Hors ligne' : on ? (NOMS_MODE[m] || 'Allumée') + ' · ' + (c.minheat ? '10' : Math.round(c.consigne)) + '°' : 'Éteinte'}</div>
+        <div class="etat">${!c.enLigne ? '⚠ Hors ligne' : on ? (NOMS_MODE[m] || 'Allumée') + ' · ' + (c.minheat ? '10' : Math.round(c.consigne)) + '°' : 'Éteinte' + (c.allumage ? ' · ⏰ ' + esc(c.allumage.h) : '')}${on && c.extinction ? ' · 🌙 ' + esc(c.extinction.h) : ''}</div>
       </button>`;
     }).join('') + '</div>';
     return;
@@ -274,18 +293,13 @@ app.addEventListener('click', e => {
   else if (a === 'eco') set(c.dsn, 'economy_mode', c.eco ? 0 : 1);
   else if (a === 'minheat') set(c.dsn, 'min_heat', c.minheat ? 0 : 1);
   else if (a === 'lownoise') set(c.dsn, 'outdoor_low_noise', c.lownoise ? 0 : 1);
-  else if (a === 'mt' || a === 'mth') {
-    let min = +b.dataset.v;
-    if (a === 'mth') {
-      const v = b.parentNode.querySelector('.mt-h').value; if (!v) { b.parentNode.querySelector('.mt-h').focus(); return; }
-      const [h, m] = v.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0);
-      if (d <= Date.now()) d.setDate(d.getDate() + 1);
-      min = Math.max(1, Math.round((d - Date.now()) / 60000));
-    }
-    const on = c.mode !== 0;
-    if (min) store.set('fin_' + c.dsn, String(Date.now() + min * 60000)); else store.del('fin_' + c.dsn);
-    if (on) c.offT = min; else c.onT = min;
-    set(c.dsn, on ? 'auto_off_time' : 'auto_on_off_time', min); draw();
+  else if (a === 'prog' || a === 'prog0') {
+    const bl = b.closest('.mt-bloc'), key = bl.dataset.key, inp = bl.querySelector('.mt-h');
+    if (a === 'prog0') { programmer(c, key, null); return; }
+    if (!inp.value) { inp.focus(); return; }
+    const [h, m] = inp.value.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0);
+    if (d <= Date.now()) d.setDate(d.getDate() + 1);
+    programmer(c, key, { at: d.getTime(), h: inp.value, mode: c.dernier || 6, quotidien: bl.querySelector('.mt-chk').checked });
   }
   else if (a === 't') {
     buzz();
