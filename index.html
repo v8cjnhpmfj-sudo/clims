@@ -44,6 +44,14 @@
   .foot { text-align: center; margin-top: 20px; }
   .foot button { background: none; color: var(--mut); font-size: 13px; text-decoration: underline; padding: 6px; }
   .busy { opacity: .6; pointer-events: none; }
+  .grille { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .case { background: var(--card); border-radius: 20px; padding: 16px 14px; text-align: left; min-height: 150px; display: flex; flex-direction: column; justify-content: space-between; }
+  .case.on { background: #16324a; box-shadow: inset 0 0 0 2px var(--on); }
+  .case .nom { font-size: 18px; }
+  .case .gros { font-size: 34px; font-weight: 300; margin: 6px 0 2px; }
+  .case .etat { font-size: 13px; color: var(--mut); }
+  .case.on .etat { color: var(--on); font-weight: 600; }
+  .retour { background: none; color: var(--acc); padding: 4px 2px 12px; font-size: 16px; }
 </style>
 </head>
 <body>
@@ -117,7 +125,9 @@ function loginForm(err) {
   };
 }
 
-let data = [], timers = {}, busy = 0;
+let data = [], timers = {}, busy = 0, vue = null;
+history.replaceState({ vue: null }, '');
+addEventListener('popstate', e => { vue = e.state?.vue || null; draw(); });
 // Comme l'appli FGLair : « refresh » demande à la clim de renvoyer ses mesures (température de la pièce en direct).
 const lastRefresh = {};
 function demanderMesures(dsn) {
@@ -171,7 +181,20 @@ async function set(dsn, prop, value) {
 }
 function draw() {
   if (!data.length) { app.innerHTML = '<div class="msg">Aucune clim sur ce compte.</div>'; return; }
-  app.innerHTML = data.map((c, i) => {
+  const iv = data.findIndex(c => c.dsn === vue);
+  if (iv < 0) {
+    // Accueil : une case par clim ; on touche la case pour la piloter.
+    app.innerHTML = '<div class="grille">' + data.map((c, i) => {
+      const on = c.mode !== 0 && c.mode != null, m = on ? c.mode : c.dernier;
+      return `<button class="case ${on ? 'on' : ''}" data-ouvre="${i}">
+        <div class="nom">${esc(NOMS[c.dsn] || 'Clim')}</div>
+        <div class="gros">${c.piece != null ? c.piece.toString().replace('.', ',') + '°' : '–'}</div>
+        <div class="etat">${!c.enLigne ? '⚠ Hors ligne' : on ? (NOMS_MODE[m] || 'Allumée') + ' · ' + (c.minheat ? '10' : c.consigne.toFixed(1).replace('.', ',')) + '°' : 'Éteinte'}</div>
+      </button>`;
+    }).join('') + '</div>';
+    return;
+  }
+  app.innerHTML = '<button class="retour" data-retour>‹ Toutes les clims</button>' + [data[iv]].map(c => { const i = iv;
     const on = c.mode !== 0, m = on ? c.mode : c.dernier, has = k => (c.caps & CAP[k]) !== 0;
     const opt = (a, val, txt, k) => has(k) ? `<button data-a="${a}" class="${val ? 'sel' : ''}">${txt}</button>` : '';
     const vol = c.volets > 0 ? `<div class="lbl">Volet (touche SET)</div><div class="opts" style="grid-template-columns:repeat(${c.volets},1fr)">${Array.from({ length: c.volets }, (_, k) => `<button data-a="volet" data-v="${k + 1}" class="${!c.balayage && c.volet === k + 1 ? 'sel' : ''}">${k + 1}</button>`).join('')}</div>` : '';
@@ -195,6 +218,9 @@ function draw() {
   }).join('');
 }
 app.addEventListener('click', e => {
+  const o = e.target.closest('[data-ouvre]');
+  if (o) { buzz(); vue = data[+o.dataset.ouvre].dsn; history.pushState({ vue }, ''); draw(); scrollTo(0, 0); return; }
+  if (e.target.closest('[data-retour]')) { buzz(); history.back(); return; }
   const b = e.target.closest('button[data-a]'); if (!b) return;
   const c = data[+b.closest('.clim').dataset.i]; const a = b.dataset.a;
   if (a === 'onoff') {
