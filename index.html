@@ -189,7 +189,7 @@ function draw() {
       return `<button class="case ${on ? 'on' : ''}" data-ouvre="${i}">
         <div class="nom">${esc(NOMS[c.dsn] || 'Clim')}</div>
         <div class="gros">${c.piece != null ? c.piece.toString().replace('.', ',') + '°' : '–'}</div>
-        <div class="etat">${!c.enLigne ? '⚠ Hors ligne' : on ? (NOMS_MODE[m] || 'Allumée') + ' · ' + (c.minheat ? '10' : c.consigne.toFixed(1).replace('.', ',')) + '°' : 'Éteinte'}</div>
+        <div class="etat">${!c.enLigne ? '⚠ Hors ligne' : on ? (NOMS_MODE[m] || 'Allumée') + ' · ' + (c.minheat ? '10' : Math.round(c.consigne)) + '°' : 'Éteinte'}</div>
       </button>`;
     }).join('') + '</div>';
     return;
@@ -202,7 +202,7 @@ function draw() {
       <div class="top"><div><div class="nom">${esc(NOMS[c.dsn] || 'Clim')}</div>
         <div class="piece">${c.enLigne ? (c.piece != null ? 'Pièce : ' + c.piece + ' °C' : 'En ligne') : '⚠ Hors ligne'} · ${NOMS_MODE[m] || ''}</div></div>
         <button class="onoff ${on ? 'on' : ''}" data-a="onoff">${on ? 'Allumée' : 'Éteinte'}</button></div>
-      <div class="temp"><button data-a="t" data-d="-0.5">−</button><div class="val">${c.minheat ? '10' : c.consigne.toFixed(1).replace('.', ',')}°</div><button data-a="t" data-d="0.5">+</button></div>
+      <div class="temp"><button data-a="t" data-d="-1">−</button><div class="val">${c.minheat ? '10' : Math.round(c.consigne)}°</div><button data-a="t" data-d="1">+</button></div>
       <div class="lbl">Mode</div>
       <div class="opts">${MODES.map(([v, t]) => `<button data-a="mode" data-v="${v}" class="${m === v ? 'sel' : ''}">${t}</button>`).join('')}</div>
       <div class="lbl">Ventilation</div>
@@ -240,10 +240,11 @@ app.addEventListener('click', e => {
   else if (a === 'volet') set(c.dsn, 'af_vertical_direction', +b.dataset.v);
   else if (a === 't') {
     buzz();
-    c.consigne = Math.max(16, Math.min(30, c.consigne + +b.dataset.d));
-    b.parentNode.querySelector('.val').textContent = c.consigne.toFixed(1).replace('.', ',') + '°';
+    // Comme la télécommande : degrés entiers seulement.
+    c.consigne = Math.max(16, Math.min(30, Math.round(c.consigne) + +b.dataset.d));
+    b.parentNode.querySelector('.val').textContent = c.consigne + '°';
     clearTimeout(timers[c.dsn]);
-    timers[c.dsn] = setTimeout(() => { timers[c.dsn] = null; set(c.dsn, 'adjust_temperature', Math.round(c.consigne * 2) / 2 * 10); }, 800);
+    timers[c.dsn] = setTimeout(() => { timers[c.dsn] = null; set(c.dsn, 'adjust_temperature', c.consigne * 10); }, 800);
   }
 });
 // ↻ : recharge toute la page (nouvelle version comprise) ; l'icône de l'écran d'accueil n'a pas de bouton Actualiser.
