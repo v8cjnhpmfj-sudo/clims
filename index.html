@@ -18,14 +18,23 @@
   h1 small { font-size: 13px; font-weight: 400; color: var(--mut); }
   .hd { display: flex; align-items: center; gap: 10px; }
   #reload { width: 46px; height: 46px; padding: 0; border-radius: 50%; font-size: 22px; }
-  button { font: inherit; color: var(--txt); background: var(--card2); border: 0; border-radius: 14px; padding: 12px 0; cursor: pointer; transition: transform .08s; }
-  button:active { transform: scale(.95); }
+  button { font: inherit; color: var(--txt); background: var(--card2); border: 0; border-radius: 14px; padding: 12px 0; cursor: pointer; position: relative; overflow: hidden; transition: transform .18s cubic-bezier(.3,1.6,.5,1), background .25s, color .25s, box-shadow .25s; }
+  button:active { transform: scale(.92); }
+  .rip { position: absolute; border-radius: 50%; transform: scale(0); background: currentColor; opacity: .28; pointer-events: none; animation: rip .5s ease-out; }
+  @keyframes rip { to { transform: scale(4); opacity: 0; } }
+  .pop { animation: pop .3s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes pop { 40% { transform: scale(1.15); } }
+  .sw { display: flex; align-items: center; gap: 10px; background: none; padding: 6px 0; font-size: 14px; color: var(--mut); overflow: visible; }
+  .sw .rail { width: 58px; height: 34px; border-radius: 17px; background: #3a4258; position: relative; transition: background .3s; }
+  .sw .rail i { position: absolute; top: 4px; left: 4px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: left .32s cubic-bezier(.3,1.5,.5,1); }
+  .sw.on { color: var(--on); font-weight: 600; }
+  .sw.on .rail { background: var(--on); }
+  .sw.on .rail i { left: 28px; }
+  .sw .rip { display: none; }
   .clim { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
   .top { display: flex; align-items: center; justify-content: space-between; }
   .nom { font-weight: 700; font-size: 19px; }
   .piece { color: var(--mut); font-size: 14px; margin-top: 2px; }
-  .onoff { width: 104px; font-weight: 700; padding: 14px 0; }
-  .onoff.on { background: var(--on); color: #04121f; }
   .temp { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
   .temp button { flex: 0 0 70px; font-size: 26px; padding: 8px 0; }
   .val { flex: 1; text-align: center; font-size: 44px; font-weight: 300; }
@@ -51,6 +60,11 @@
   .case .gros { font-size: 34px; font-weight: 300; margin: 6px 0 2px; }
   .case .etat { font-size: 13px; color: var(--mut); }
   .case.on .etat { color: var(--on); font-weight: 600; }
+  .mt-info { margin: 8px 2px 0; color: var(--on); font-weight: 600; font-size: 14px; }
+  .mt-stop { background: #4a2630; color: #ffb3b3; }
+  .mt-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; color: var(--mut); }
+  .mt-row input { flex: 1; margin: 0; padding: 9px 10px; color-scheme: dark; }
+  .mt-row button { flex: 0 0 64px; padding: 10px 0; background: var(--acc); color: #04121f; font-weight: 700; }
   .retour { background: none; color: var(--acc); padding: 4px 2px 12px; font-size: 16px; }
 </style>
 </head>
@@ -69,7 +83,7 @@ const MODES = [[6, '🔥 Chaud'], [3, '❄ Froid'], [2, 'Auto'], [4, '💧 Sec']
 // Comme la télécommande AR-REB1E : AUTO + vitesses 1 à 4 (valeurs Fujitsu 0 à 3)
 const FANS = [[4, 'Auto'], [0, '1'], [1, '2'], [2, '3'], [3, '4']];
 const NOMS_MODE = { 6: 'Chaud', 3: 'Froid', 2: 'Auto', 4: 'Sec', 5: 'Ventilation' };
-const PROPS = ['operation_mode', 'adjust_temperature', 'fan_speed', 'af_vertical_swing', 'af_vertical_direction', 'af_vertical_num_dir', 'display_temperature', 'powerful_mode', 'economy_mode', 'min_heat', 'outdoor_low_noise', 'device_capabilities'];
+const PROPS = ['operation_mode', 'adjust_temperature', 'fan_speed', 'af_vertical_swing', 'af_vertical_direction', 'af_vertical_num_dir', 'display_temperature', 'powerful_mode', 'economy_mode', 'min_heat', 'outdoor_low_noise', 'device_capabilities', 'auto_off_time', 'auto_on_off_time'];
 const FULL_CAPS = 227327; // AP-WD1E : toutes les fonctions de la télécommande
 const CAP = { eco: 4096, minheat: 8192, powerful: 65536, lownoise: 131072, swing: 1024 };
 const app = document.getElementById('app'), st = document.getElementById('st');
@@ -145,7 +159,7 @@ async function etat(dsn) {
     dsn, mode: p.operation_mode, consigne: p.adjust_temperature != null ? p.adjust_temperature / 10 : 20, ventil: p.fan_speed,
     balayage: p.af_vertical_swing, volet: p.af_vertical_direction, volets: p.af_vertical_num_dir || 0,
     powerful: p.powerful_mode, eco: p.economy_mode, minheat: p.min_heat, lownoise: p.outdoor_low_noise,
-    caps: p.device_capabilities || FULL_CAPS, piece: t ? Math.round((t / 100 - 50) * 2) / 2 : null,
+    caps: p.device_capabilities || FULL_CAPS, offT: p.auto_off_time || 0, onT: p.auto_on_off_time || 0, piece: t ? Math.round((t / 100 - 50) * 2) / 2 : null,
   };
   // Éteinte : comme la télécommande, on affiche le dernier mode utilisé.
   c.dernier = +store.get('mode_' + dsn) || 0;
@@ -179,6 +193,20 @@ async function set(dsn, prop, value) {
   catch (e) { if (e.login) return loginForm(); st.textContent = 'échec'; return; }
   setTimeout(load, 1500);
 }
+// Minuteur de la clim elle-même (comme la télécommande) : extinction si elle est allumée, allumage si elle est éteinte.
+// La clim compte en minutes et ne renvoie pas le temps restant : l'heure de fin est gardée dans ce téléphone.
+const hm = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+function minuteur(c, on) {
+  if (!on) return ''; // l'allumage programmé ne passe pas par la clim (testé le 20/12) : seulement l'extinction
+  const actif = on ? c.offT : c.onT, fin = +store.get('fin_' + c.dsn) || 0;
+  const info = actif ? `<div class="mt-info">⏱ ${on ? "S'éteint" : "S'allume"} ${fin > Date.now() ? 'à ' + hm(fin) : 'dans ' + actif + ' min'}</div>` : '';
+  return `<div class="lbl">Minuteur · ${on ? 'éteindre' : 'allumer'}</div>${info}
+    <div class="opts" style="grid-template-columns:repeat(4,1fr)">
+      <button data-a="mt" data-v="30">30 min</button><button data-a="mt" data-v="60">1 h</button><button data-a="mt" data-v="120">2 h</button>
+      ${actif ? '<button data-a="mt" data-v="0" class="mt-stop">Annuler</button>' : '<button data-a="mt" data-v="480">8 h</button>'}
+    </div>
+    <div class="mt-row"><span>${on ? 'Éteindre' : 'Allumer'} à</span><input type="time" class="mt-h" value=""><button data-a="mth">OK</button></div>`;
+}
 function draw() {
   if (!data.length) { app.innerHTML = '<div class="msg">Aucune clim sur ce compte.</div>'; return; }
   const iv = data.findIndex(c => c.dsn === vue);
@@ -197,11 +225,10 @@ function draw() {
   app.innerHTML = '<button class="retour" data-retour>‹ Toutes les clims</button>' + [data[iv]].map(c => { const i = iv;
     const on = c.mode !== 0, m = on ? c.mode : c.dernier, has = k => (c.caps & CAP[k]) !== 0;
     const opt = (a, val, txt, k) => has(k) ? `<button data-a="${a}" class="${val ? 'sel' : ''}">${txt}</button>` : '';
-    const vol = c.volets > 0 ? `<div class="lbl">Volet (touche SET)</div><div class="opts" style="grid-template-columns:repeat(${c.volets},1fr)">${Array.from({ length: c.volets }, (_, k) => `<button data-a="volet" data-v="${k + 1}" class="${!c.balayage && c.volet === k + 1 ? 'sel' : ''}">${k + 1}</button>`).join('')}</div>` : '';
     return `<div class="clim ${on ? '' : 'off'}" data-i="${i}">
       <div class="top"><div><div class="nom">${esc(NOMS[c.dsn] || 'Clim')}</div>
         <div class="piece">${c.enLigne ? (c.piece != null ? 'Pièce : ' + c.piece + ' °C' : 'En ligne') : '⚠ Hors ligne'} · ${NOMS_MODE[m] || ''}</div></div>
-        <button class="onoff ${on ? 'on' : ''}" data-a="onoff">${on ? 'Allumée' : 'Éteinte'}</button></div>
+        <button class="sw ${on ? 'on' : ''}" data-a="onoff" role="switch" aria-checked="${on}"><span>${on ? 'Allumée' : 'Éteinte'}</span><span class="rail"><i></i></span></button></div>
       <div class="temp"><button data-a="t" data-d="-1">−</button><div class="val">${c.minheat ? '10' : Math.round(c.consigne)}°</div><button data-a="t" data-d="1">+</button></div>
       <div class="lbl">Mode</div>
       <div class="opts">${MODES.map(([v, t]) => `<button data-a="mode" data-v="${v}" class="${m === v ? 'sel' : ''}">${t}</button>`).join('')}</div>
@@ -213,10 +240,17 @@ function draw() {
         ${opt('eco', c.eco, '🌿 Economy', 'eco')}${opt('minheat', c.minheat, '🏠 10 °C Heat', 'minheat')}
         ${opt('lownoise', c.lownoise, '🔇 Low noise ext.', 'lownoise')}
       </div>
-      ${vol}
+      ${minuteur(c, on)}
     </div>`;
   }).join('');
 }
+// Petite onde au toucher sur chaque bouton.
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const r = b.getBoundingClientRect(), s = Math.max(r.width, r.height), d = document.createElement('span');
+  d.className = 'rip'; d.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - r.left - s / 2}px;top:${e.clientY - r.top - s / 2}px`;
+  b.appendChild(d); setTimeout(() => d.remove(), 500);
+});
 app.addEventListener('click', e => {
   const o = e.target.closest('[data-ouvre]');
   if (o) { buzz(); vue = data[+o.dataset.ouvre].dsn; history.pushState({ vue }, ''); draw(); scrollTo(0, 0); return; }
@@ -224,6 +258,9 @@ app.addEventListener('click', e => {
   const b = e.target.closest('button[data-a]'); if (!b) return;
   const c = data[+b.closest('.clim').dataset.i]; const a = b.dataset.a;
   if (a === 'onoff') {
+    // L'interrupteur glisse tout de suite ; l'état réel est relu juste après.
+    const v = !b.classList.contains('on'); b.classList.toggle('on', v); b.firstChild.textContent = v ? 'Allumée' : 'Éteinte';
+    b.closest('.clim').classList.toggle('off', !v);
     if (c.mode !== 0) { store.set('mode_' + c.dsn, c.mode); set(c.dsn, 'operation_mode', 0); }
     else set(c.dsn, 'operation_mode', c.dernier || 6);
   } else if (a === 'mode') {
@@ -237,12 +274,25 @@ app.addEventListener('click', e => {
   else if (a === 'eco') set(c.dsn, 'economy_mode', c.eco ? 0 : 1);
   else if (a === 'minheat') set(c.dsn, 'min_heat', c.minheat ? 0 : 1);
   else if (a === 'lownoise') set(c.dsn, 'outdoor_low_noise', c.lownoise ? 0 : 1);
-  else if (a === 'volet') set(c.dsn, 'af_vertical_direction', +b.dataset.v);
+  else if (a === 'mt' || a === 'mth') {
+    let min = +b.dataset.v;
+    if (a === 'mth') {
+      const v = b.parentNode.querySelector('.mt-h').value; if (!v) { b.parentNode.querySelector('.mt-h').focus(); return; }
+      const [h, m] = v.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0);
+      if (d <= Date.now()) d.setDate(d.getDate() + 1);
+      min = Math.max(1, Math.round((d - Date.now()) / 60000));
+    }
+    const on = c.mode !== 0;
+    if (min) store.set('fin_' + c.dsn, String(Date.now() + min * 60000)); else store.del('fin_' + c.dsn);
+    if (on) c.offT = min; else c.onT = min;
+    set(c.dsn, on ? 'auto_off_time' : 'auto_on_off_time', min); draw();
+  }
   else if (a === 't') {
     buzz();
     // Comme la télécommande : degrés entiers seulement.
     c.consigne = Math.max(16, Math.min(30, Math.round(c.consigne) + +b.dataset.d));
-    b.parentNode.querySelector('.val').textContent = c.consigne + '°';
+    const val = b.parentNode.querySelector('.val'); val.textContent = c.consigne + '°';
+    val.classList.remove('pop'); void val.offsetWidth; val.classList.add('pop');
     clearTimeout(timers[c.dsn]);
     timers[c.dsn] = setTimeout(() => { timers[c.dsn] = null; set(c.dsn, 'adjust_temperature', c.consigne * 10); }, 800);
   }
@@ -253,7 +303,7 @@ document.getElementById('logout').onclick = () => { ['access', 'refresh', 'exp']
 let last = 0;
 document.addEventListener('touchend', e => { const n = Date.now(); if (n - last < 350 && !e.target.closest('input')) { e.preventDefault(); e.target.closest('button')?.click(); } last = n; }, { passive: false });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('refresh')) load(); });
-setInterval(() => { if (!document.hidden && !busy && !Object.values(timers).some(Boolean) && store.get('refresh')) load(); }, 30000);
+setInterval(() => { if (!document.hidden && !busy && document.activeElement?.tagName !== 'INPUT' && !Object.values(timers).some(Boolean) && store.get('refresh')) load(); }, 30000);
 try { navigator.storage?.persist?.(); } catch {}
 store.get('refresh') ? load() : loginForm();
 }
