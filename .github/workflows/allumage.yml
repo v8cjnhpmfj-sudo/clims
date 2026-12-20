@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write
 concurrency: allumage
 jobs:
   allumage:
@@ -12,10 +13,34 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Allumer les clims dont l'heure est passée
+      # Session Fujitsu (chiffrée) gardée d'un passage à l'autre.
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ayla
+          key: ayla-${{ github.run_id }}
+          restore-keys: ayla-
+      - name: Allumer ou éteindre les clims dont l'heure est passée
         run: node allumage/allumage.js
         env:
           AYLA_REFRESH: ${{ secrets.AYLA_REFRESH }}
+          AYLA_KEY: ${{ secrets.AYLA_KEY }}
+      - name: La session a-t-elle changé ?
+        id: change
+        if: always()
+        run: if [ -f .ayla/change ]; then rm .ayla/change; echo "oui=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Enregistrer la nouvelle session
+        id: sauve
+        if: always() && steps.change.outputs.oui == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .ayla
+          key: ayla-${{ github.run_id }}
+      - name: Effacer les anciennes sessions
+        if: always() && steps.sauve.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key ayla- --json key --jq '.[].key' | grep -v "^ayla-${{ github.run_id }}$" | while read k; do gh cache delete "$k" --repo "$GITHUB_REPOSITORY"; done
       # GitHub coupe les tâches programmées d'un dépôt sans activité depuis 60 jours : on le garde actif.
       - name: Garder la tâche active
         run: |
