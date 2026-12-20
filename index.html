@@ -307,7 +307,7 @@ const HERO_AC = `<svg class="ac" viewBox="0 0 200 140" aria-hidden="true">
 function accueil() {
   const n = data.filter(ON).length;
   return `<div class="hero"><span class="pill ${n ? '' : 'off'}"><i></i>${n ? n + ' allumée' + (n > 1 ? 's' : '') : 'Toutes éteintes'}</span>
-      <h2>${data.length} climatisation${data.length > 1 ? 's' : ''}</h2><p>Suivez et gérez facilement vos appareils</p>${HERO_AC}</div>
+      <p style="margin-top:14px">Suivez et gérez facilement vos appareils</p>${HERO_AC}</div>
     <div class="grille">${data.map((c, i) => {
       const on = ON(c), m = on ? c.mode : c.dernier;
       const etat = !c.enLigne ? '⚠ Hors ligne' : on ? `${ICONE_MODE[m] || ''} ${NOMS_MODE[m] || 'Allumée'} · ${c.minheat ? '10' : Math.round(c.consigne)}°${c.extinction ? ' · 🌙 ' + esc(c.extinction.h) : ''}`
