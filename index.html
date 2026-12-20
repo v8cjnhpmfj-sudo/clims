@@ -71,12 +71,67 @@
   .opts .mt-stop { margin-top: 8px; padding: 12px 0; font-size: 15px; }
   .mt-row button { flex: 0 0 64px; padding: 10px 0; background: var(--acc); color: #04121f; font-weight: 700; }
   .retour { background: none; color: var(--acc); padding: 4px 2px 12px; font-size: 16px; }
+  /* ---- Accueil façon maquette ---- */
+  body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); background: radial-gradient(120% 60% at 80% 0%, #13243d 0%, var(--bg) 60%) fixed; }
+  .tete { display: flex; align-items: center; gap: 12px; margin: 6px 2px 18px; }
+  .tete svg { width: 46px; height: 46px; flex: none; }
+  .tete h1 { margin: 0; font-size: 30px; line-height: 1.1; display: block; }
+  .tete .sous { color: var(--mut); font-size: 15px; }
+  .tete .hd { margin-left: auto; flex-direction: column; align-items: flex-end; gap: 2px; }
+  #reload { background: #1b2436; box-shadow: inset 0 0 0 1px #2a3550; }
+  .hero { position: relative; overflow: hidden; border-radius: 24px; padding: 20px 18px; margin-bottom: 16px; min-height: 170px;
+    background: linear-gradient(135deg, #14294a 0%, #101a2e 70%); box-shadow: inset 0 0 0 1px #24406a; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; padding: 5px 11px; border-radius: 20px; background: #0f3a33; color: #39e0a6; }
+  .pill i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .pill.off { background: #232b3d; color: var(--mut); }
+  .hero h2 { font-size: 26px; margin: 12px 0 4px; position: relative; z-index: 1; }
+  .hero p { margin: 0; color: #b5c0d6; font-size: 14px; max-width: 58%; position: relative; z-index: 1; }
+  .hero .ac { position: absolute; right: -14px; top: 18px; width: 52%; }
+  .flux { stroke-dasharray: 6 10; animation: flux 1.6s linear infinite; }
+  @keyframes flux { to { stroke-dashoffset: -32; } }
+  .case { background: linear-gradient(160deg, #1a2032, #141926); box-shadow: inset 0 0 0 1px #232b40; min-height: 160px; padding: 14px; }
+  .case.on { background: linear-gradient(160deg, #173252, #12213a); box-shadow: inset 0 0 0 2px var(--on); }
+  .case .l1 { display: flex; align-items: center; gap: 10px; }
+  .ico { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .ico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .case .nom { font-size: 16px; font-weight: 600; flex: 1; line-height: 1.2; }
+  .chev { width: 28px; height: 28px; border-radius: 50%; background: #252d42; display: grid; place-items: center; color: #c9d2e6; font-size: 15px; flex: none; }
+  .case .gros { font-size: 36px; font-weight: 500; margin: 10px 0 4px; }
+  .case .etat { display: flex; align-items: center; gap: 6px; }
+  .ligne { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 16px; margin-top: 14px; border-radius: 18px;
+    background: #151b2a; box-shadow: inset 0 0 0 1px #232b40; font-size: 16px; font-weight: 600; }
+  .ligne .ch { margin-left: auto; color: var(--mut); font-size: 20px; }
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    background: rgba(16, 21, 33, .92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid #222a3c; border-radius: 22px 22px 0 0; z-index: 5; }
+  .tabs button { background: none; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; color: var(--mut); padding: 6px 0 4px; }
+  .tabs svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .tabs button.act { color: #4ea1ff; }
+  .tabs button.act::after { content: ''; width: 34px; height: 3px; border-radius: 2px; background: #4ea1ff; margin-top: 2px; }
+  .titre { font-size: 22px; font-weight: 700; margin: 4px 2px 14px; }
+  .bloc-s { background: #151b2a; box-shadow: inset 0 0 0 1px #232b40; border-radius: 18px; padding: 14px; margin-bottom: 12px; }
+  .bloc-s .l1 { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .bloc-s .nom { font-size: 16px; font-weight: 600; flex: 1; }
+  .bloc-s .mut, .mut { color: var(--mut); font-size: 13px; }
+  .spark { width: 100%; height: 70px; display: block; }
+  .chiffres { display: flex; gap: 16px; font-size: 13px; color: var(--mut); margin-top: 6px; }
+  .chiffres b { color: var(--txt); font-size: 15px; }
+  .prog-l { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-top: 4px; }
+  .bloc-s button.lien { width: 100%; margin-top: 10px; background: #252d42; font-size: 14px; padding: 10px 0; }
 </style>
 </head>
 <body>
-<h1>❄ Mes clims <span class="hd"><small id="st"></small><button id="reload" aria-label="Actualiser">↻</button></span></h1>
+<div class="tete">
+  <div><h1>Mes clims</h1><div class="sous">Tout sous contrôle</div></div>
+  <span class="hd"><button id="reload" aria-label="Actualiser">↻</button><small id="st"></small></span>
+</div>
 <div id="app"><div class="msg">Chargement…</div></div>
 <div class="foot" id="foot" hidden><button id="logout">Se déconnecter</button></div>
+<nav class="tabs" id="tabs" hidden>
+  <button data-tab="" class="act"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
+  <button data-tab="stats"><svg viewBox="0 0 24 24"><path d="M5 20V12M12 20V5M19 20v-9"/></svg>Stats</button>
+  <button data-tab="prog"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3M15 15h1"/></svg>Programmation</button>
+  <button data-tab="param"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Paramètres</button>
+</nav>
 
 <script>
 {
@@ -127,7 +182,7 @@ async function api(method, path, body) {
 }
 
 function loginForm(err) {
-  document.getElementById('foot').hidden = true; st.textContent = '';
+  document.getElementById('foot').hidden = true; document.getElementById('tabs').hidden = true; st.textContent = '';
   app.innerHTML = `<form id="f"><p>Connectez-vous une seule fois avec votre compte FGLair. Le mot de passe n'est pas gardé : seul un jeton de connexion reste dans ce téléphone.</p>
     <input id="em" type="email" placeholder="E-mail FGLair" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
     <input id="pw" type="password" placeholder="Mot de passe FGLair" autocomplete="current-password" required>
@@ -188,8 +243,9 @@ async function load() {
     const devs = (await api('GET', '/apiv1/devices.json')).map(x => x.device);
     devs.sort((a, b) => ORDRE.indexOf(a.dsn) - ORDRE.indexOf(b.dsn));
     data = await Promise.all(devs.map(async d => ({ ...(await etat(d.dsn)), enLigne: d.connection_status === 'Online' })));
-    draw(); st.textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-    document.getElementById('foot').hidden = false;
+    if (vue !== 'stats') draw(); // les stats ne se redessinent qu'à leur chargement
+    st.textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    document.getElementById('tabs').hidden = false;
   } catch (e) {
     if (e.login) loginForm(); else { st.textContent = ''; app.innerHTML = `<div class="msg err">Pas de réponse du serveur Fujitsu (${esc(e.message)}). Vérifiez la connexion internet du téléphone.</div>`; }
   }
@@ -226,21 +282,94 @@ function bloc(c, key) {
     <div class="opts mt-opts" style="grid-template-columns:${p ? '1fr 1fr' : '1fr'}"><button data-a="prog" class="mt-go">${p ? 'Modifier' : 'Programmer'}</button>${p ? '<button data-a="prog0" class="mt-stop">Annuler</button>' : ''}</div></div>`;
 }
 const minuteur = c => bloc(c, 'allumage') + bloc(c, 'extinction');
+// Icône et couleur de chaque pièce (comme la maquette).
+const SVG = {
+  lit: '<path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 15h18M6 10V8a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2"/>',
+  cintre: '<path d="M12 8a2 2 0 1 1 2-2M12 8v1.5L3.4 15.2A1 1 0 0 0 4 17h16a1 1 0 0 0 .6-1.8L12 9.5"/>',
+  canape: '<path d="M5 11V9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2M3 17v-4a2 2 0 0 1 4 0v1h10v-1a2 2 0 0 1 4 0v4zM5 17v2M19 17v2"/>',
+};
+const PIECE = {
+  AC000W003112764: ['lit', '#2b5fd9', '#cfe0ff'], AC000W003152771: ['cintre', '#5b46c9', '#e2dcff'],
+  AC000W003152655: ['canape', '#2f8a4f', '#d4f5df'], AC000W003152860: ['canape', '#b8592f', '#ffe1d2'],
+};
+const ico = dsn => { const [s, bg, fg] = PIECE[dsn] || ['canape', '#334', '#fff']; return `<span class="ico" style="background:${bg};color:${fg}"><svg viewBox="0 0 24 24">${SVG[s]}</svg></span>`; };
+const nomDe = c => esc(NOMS[c.dsn] || 'Clim');
+const deg = v => v.toString().replace('.', ',') + '°';
+const ON = c => c.mode !== 0 && c.mode != null;
+const ICONE_MODE = { 6: '🔥', 3: '❄️', 2: '♻️', 4: '💧', 5: '🌀' };
+const HERO_AC = `<svg class="ac" viewBox="0 0 200 140" aria-hidden="true">
+  <defs><linearGradient id="gac" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9efff"/><stop offset="1" stop-color="#9fb0d8"/></linearGradient></defs>
+  <rect x="20" y="20" width="170" height="52" rx="12" fill="url(#gac)"/><rect x="28" y="58" width="154" height="8" rx="4" fill="#2b3550"/>
+  <circle cx="168" cy="34" r="2.5" fill="#4fc3f7"/>
+  <g fill="none" stroke="#4fa3ff" stroke-width="3" stroke-linecap="round" opacity=".75">
+    <path class="flux" d="M50 70 C 45 95, 25 110, 5 135"/><path class="flux" d="M85 70 C 82 98, 66 115, 52 138" style="animation-delay:-.4s"/>
+    <path class="flux" d="M120 70 C 120 98, 112 118, 104 140" style="animation-delay:-.8s"/><path class="flux" d="M155 70 C 158 96, 156 118, 152 140" style="animation-delay:-1.2s"/></g></svg>`;
+function accueil() {
+  const n = data.filter(ON).length;
+  return `<div class="hero"><span class="pill ${n ? '' : 'off'}"><i></i>${n ? n + ' allumée' + (n > 1 ? 's' : '') : 'Toutes éteintes'}</span>
+      <h2>${data.length} climatisation${data.length > 1 ? 's' : ''}</h2><p>Suivez et gérez facilement vos appareils</p>${HERO_AC}</div>
+    <div class="grille">${data.map((c, i) => {
+      const on = ON(c), m = on ? c.mode : c.dernier;
+      const etat = !c.enLigne ? '⚠ Hors ligne' : on ? `${ICONE_MODE[m] || ''} ${NOMS_MODE[m] || 'Allumée'} · ${c.minheat ? '10' : Math.round(c.consigne)}°${c.extinction ? ' · 🌙 ' + esc(c.extinction.h) : ''}`
+        : `❄️ Éteinte${c.allumage ? ' · ⏰ ' + esc(c.allumage.h) : ''}`;
+      return `<button class="case ${on ? 'on' : ''}" data-ouvre="${i}">
+        <div class="l1">${ico(c.dsn)}<div class="nom">${nomDe(c)}</div><span class="chev">›</span></div>
+        <div class="gros">${c.piece != null ? deg(c.piece) : '–'}</div>
+        <div class="etat">${etat}</div></button>`;
+    }).join('')}</div>
+    <button class="ligne" data-tab="stats"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#4ea1ff" stroke-width="2.4" stroke-linecap="round"><path d="M5 20V12M12 20V5M19 20v-9"/></svg>Voir les statistiques<span class="ch">›</span></button>`;
+}
+// Stats : vraies mesures du cloud Fujitsu sur 24 h (température lue par la clim, temps allumée).
+let stats = null;
+async function chargerStats() {
+  const depuis = Date.now() - 864e5;
+  stats = await Promise.all(data.map(async c => {
+    const pts = async p => { try { return (await api('GET', `/apiv1/dsns/${c.dsn}/properties/${p}/datapoints.json?limit=300`)).map(x => x.datapoint).map(d => ({ t: Date.parse(d.created_at), v: d.value })).sort((a, b) => a.t - b.t); } catch { return []; } };
+    const temp = (await pts('display_temperature')).filter(p => p.t >= depuis && p.v).map(p => ({ t: p.t, v: Math.round((p.v / 100 - 50) * 2) / 2 }));
+    const modes = await pts('operation_mode');
+    let allumee = 0, avant = modes.filter(p => p.t < depuis).pop();
+    let on = avant ? avant.v > 0 : false, t0 = depuis;
+    for (const p of modes.filter(p => p.t >= depuis)) { if (on) allumee += p.t - t0; on = p.v > 0; t0 = p.t; }
+    if (on) allumee += Date.now() - t0;
+    return { dsn: c.dsn, temp, allumee };
+  }));
+  if (vue === 'stats') draw();
+}
+function courbe(temp) {
+  if (temp.length < 2) return '<div class="mut">Pas assez de mesures sur 24 h.</div>';
+  const t0 = Date.now() - 864e5, vs = temp.map(p => p.v), lo = Math.min(...vs) - 1, hi = Math.max(...vs) + 1;
+  const pts = temp.map(p => `${((p.t - t0) / 864e5 * 300).toFixed(1)},${(66 - (p.v - lo) / (hi - lo) * 60).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 300 70" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#39e0a6" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+function ongletStats() {
+  if (!stats) { chargerStats(); return '<div class="titre">Statistiques</div><div class="msg">Chargement des mesures…</div>'; }
+  const h = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
+  return '<div class="titre">Statistiques · 24 h</div>' + stats.map(s => {
+    const c = data.find(x => x.dsn === s.dsn), vs = s.temp.map(p => p.v);
+    return `<div class="bloc-s"><div class="l1">${ico(s.dsn)}<div class="nom">${nomDe(c)}</div></div>${courbe(s.temp)}
+      <div class="chiffres"><span>Allumée <b>${h(s.allumee)}</b></span>${vs.length ? `<span>Mini <b>${deg(Math.min(...vs))}</b></span><span>Maxi <b>${deg(Math.max(...vs))}</b></span>` : ''}</div></div>`;
+  }).join('') + '<div class="mut" style="margin:4px 2px">Température lue par le capteur de chaque clim : elle monte quand la clim chauffe et juste après l\'arrêt. La consommation électrique n\'est pas fournie par ces clims.</div>';
+}
+function ongletProg() {
+  const ligne = (p, k) => p ? `<div class="prog-l">${k === 'allumage' ? '⏰ Allumage' : '🌙 Extinction'} à <b>${esc(p.h)}</b><span class="mut">${p.quotidien ? 'tous les jours' : new Date(p.at).toDateString() !== new Date().toDateString() ? 'demain' : "aujourd'hui"}</span></div>` : '';
+  return '<div class="titre">Programmation</div>' + data.map((c, i) => `<div class="bloc-s"><div class="l1">${ico(c.dsn)}<div class="nom">${nomDe(c)}</div></div>
+      ${ligne(c.allumage, 'allumage')}${ligne(c.extinction, 'extinction')}${!c.allumage && !c.extinction ? '<div class="mut">Rien de programmé</div>' : ''}
+      <button class="lien" data-ouvre="${i}" data-prog>${c.allumage || c.extinction ? 'Modifier' : 'Programmer'}</button></div>`).join('')
+    + '<div class="mut" style="margin:4px 2px">Les horaires sont exécutés par GitHub, même téléphone et PC éteints, à quelques minutes près.</div>';
+}
+function ongletParam() {
+  return `<div class="titre">Paramètres</div>
+    <div class="bloc-s"><div class="mut">Compte FGLair</div><div>${esc(store.get('email') || '—')}</div></div>
+    <div class="bloc-s"><button class="lien" data-recharge>↻ Recharger l'appli</button><button class="lien" data-deco style="color:#ffb3b3">Se déconnecter</button></div>`;
+}
 function draw() {
   if (!data.length) { app.innerHTML = '<div class="msg">Aucune clim sur ce compte.</div>'; return; }
   const iv = data.findIndex(c => c.dsn === vue);
-  if (iv < 0) {
-    // Accueil : une case par clim ; on touche la case pour la piloter.
-    app.innerHTML = '<div class="grille">' + data.map((c, i) => {
-      const on = c.mode !== 0 && c.mode != null, m = on ? c.mode : c.dernier;
-      return `<button class="case ${on ? 'on' : ''}" data-ouvre="${i}">
-        <div class="nom">${esc(NOMS[c.dsn] || 'Clim')}</div>
-        <div class="gros">${c.piece != null ? c.piece.toString().replace('.', ',') + '°' : '–'}</div>
-        <div class="etat">${!c.enLigne ? '⚠ Hors ligne' : on ? (NOMS_MODE[m] || 'Allumée') + ' · ' + (c.minheat ? '10' : Math.round(c.consigne)) + '°' : 'Éteinte' + (c.allumage ? ' · ⏰ ' + esc(c.allumage.h) : '')}${on && c.extinction ? ' · 🌙 ' + esc(c.extinction.h) : ''}</div>
-      </button>`;
-    }).join('') + '</div>';
-    return;
-  }
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('act', b.dataset.tab === (iv < 0 ? vue || '' : '')));
+  if (vue === 'stats') { app.innerHTML = ongletStats(); return; }
+  if (vue === 'prog') { app.innerHTML = ongletProg(); return; }
+  if (vue === 'param') { app.innerHTML = ongletParam(); return; }
+  if (iv < 0) { app.innerHTML = accueil(); return; }
   app.innerHTML = '<button class="retour" data-retour>‹ Toutes les clims</button>' + [data[iv]].map(c => { const i = iv;
     const on = c.mode !== 0, m = on ? c.mode : c.dernier, has = k => (c.caps & CAP[k]) !== 0;
     const opt = (a, val, txt, k) => has(k) ? `<button data-a="${a}" class="${val ? 'sel' : ''}">${txt}</button>` : '';
@@ -270,9 +399,23 @@ document.addEventListener('pointerdown', e => {
   d.className = 'rip'; d.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - r.left - s / 2}px;top:${e.clientY - r.top - s / 2}px`;
   b.appendChild(d); setTimeout(() => d.remove(), 500);
 });
+function ouvrirOnglet(t) {
+  buzz(); const v = t || null; if (v === vue) return;
+  if (v === 'stats') stats = null; // mesures fraîches à chaque visite
+  if (vue && !data.some(c => c.dsn === vue) && v) history.replaceState({ vue: v }, ''); else history.pushState({ vue: v }, '');
+  vue = v; draw(); scrollTo(0, 0);
+}
+document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) ouvrirOnglet(b.dataset.tab); });
 app.addEventListener('click', e => {
+  const tb = e.target.closest('[data-tab]'); if (tb) { ouvrirOnglet(tb.dataset.tab); return; }
+  if (e.target.closest('[data-recharge]')) { document.getElementById('reload').click(); return; }
+  if (e.target.closest('[data-deco]')) { document.getElementById('logout').click(); return; }
   const o = e.target.closest('[data-ouvre]');
-  if (o) { buzz(); vue = data[+o.dataset.ouvre].dsn; history.pushState({ vue }, ''); draw(); scrollTo(0, 0); return; }
+  if (o) {
+    buzz(); vue = data[+o.dataset.ouvre].dsn; history.pushState({ vue }, ''); draw();
+    if (o.hasAttribute('data-prog')) app.querySelector('.mt-bloc')?.scrollIntoView({ block: 'center' }); else scrollTo(0, 0);
+    return;
+  }
   if (e.target.closest('[data-retour]')) { buzz(); history.back(); return; }
   const b = e.target.closest('button[data-a]'); if (!b) return;
   const c = data[+b.closest('.clim').dataset.i]; const a = b.dataset.a;
