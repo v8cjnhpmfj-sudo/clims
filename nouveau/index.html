@@ -94,6 +94,8 @@
   .swing .air { animation: balaye 5s ease-in-out infinite alternate; }
   @keyframes balaye { from { transform: rotate(-9deg); } to { transform: rotate(13deg); } }
 
+  .tete .alerte { display: flex; gap: 7px; align-items: center; font-weight: 700; color: var(--alerte); }
+  .panne { background: var(--carte); border-radius: 20px; padding: 16px; display: grid; gap: 9px; font-size: 15px; } .panneau .panne h2 { display: flex; gap: 9px; align-items: center; color: var(--alerte); margin: 0; }
   .infos { max-width: 640px; margin: 0 auto; padding: 4px 20px 0; display: grid; gap: 16px; }
   .suite { display: flex; align-items: center; gap: 13px; width: 100%; text-align: left; min-height: 56px; border-radius: 12px; }
   .suite > span { flex: 1; } .suite b { display: block; font-weight: 700; } .suite small { font-size: 14px; color: var(--mut); font-weight: 500; }
@@ -185,7 +187,7 @@
     .panneau { padding: 36px 36px 0; }
   }
   @media (min-width: 900px) { .infos-bas { display: none; } }
-  @media (max-width: 899px) { .infos-cote { display: none !important; } }
+  @media (max-width: 899px) { .infos-cote { display: none !important; } .dehors:has(.alerte) .astre { display: none; } }
   @media (max-width: 350px) { .scene .consigne { font-size: 92px; } .piece .gros { font-size: 30px; } .tabs button { font-size: 11px; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
@@ -209,7 +211,7 @@ const DECOR = { AC000W003152860: 'salon', AC000W003112764: 'lit', AC000W00315277
 const FANS = [[4, 'Auto'], [0, '1'], [1, '2'], [2, '3'], [3, '4']];
 const MODES = [[6, 'Chaud', 'flamme'], [3, 'Froid', 'flocon'], [2, 'Auto', 'auto'], [4, 'Sec', 'goutte'], [5, 'Ventil.', 'vent']];
 const NOMS_MODE = { 6: 'Chaud', 3: 'Froid', 2: 'Auto', 4: 'Sec', 5: 'Ventilation' };
-const PROPS = ['operation_mode', 'adjust_temperature', 'fan_speed', 'af_vertical_swing', 'af_vertical_direction', 'af_vertical_num_dir', 'display_temperature', 'powerful_mode', 'economy_mode', 'min_heat', 'outdoor_low_noise', 'device_capabilities', 'auto_off_time', 'auto_on_off_time'];
+const PROPS = ['operation_mode', 'adjust_temperature', 'fan_speed', 'af_vertical_swing', 'af_vertical_direction', 'af_vertical_num_dir', 'display_temperature', 'powerful_mode', 'economy_mode', 'min_heat', 'outdoor_low_noise', 'device_capabilities', 'refresh'];
 const FULL_CAPS = 227327; // AP-WD1E : toutes les fonctions de la télécommande
 const FONCTIONS = [
   ['swing', 'balayage', 'af_vertical_swing', 1024, 'Swing', 'Le souffle balaie de haut en bas', 'swing'],
@@ -264,18 +266,27 @@ const timers = {}, lastRefresh = {}, attente = {};
 function demanderMesures(dsn) {
   if (Date.now() - (lastRefresh[dsn] || 0) < 60000) return false;
   lastRefresh[dsn] = Date.now();
-  api('POST', `/apiv1/dsns/${dsn}/properties/refresh/datapoints.json`, { datapoint: { value: 1 } }).catch(() => {});
+  api('POST', `/apiv1/dsns/${dsn}/properties/refresh/datapoints.json`, { datapoint: { value: 1 } }).then(() => { const s = silence[dsn]; if (s) s.depuis ??= Date.now(); }, () => {});
   return true;
 }
+// Fujitsu dit « Online » même si le boîtier Wi-Fi de la clim est bloqué. Une clim saine répond à « refresh » en
+// quelques secondes (mesure datée, refresh remis à 0) : sans réponse après 75 s, on la dit muette.
+const silence = {}, PATIENCE = 75000;
+function muette(dsn, refresh, dates) {
+  const rep = dates.display_temperature; if (!rep) return null;
+  if (silence[dsn]?.rep !== rep) { const d = Date.parse(dates.refresh); silence[dsn] = { rep, depuis: refresh === 1 && Date.now() - d > PATIENCE ? d : null }; }
+  const s = silence[dsn];
+  return s.depuis && Date.now() - s.depuis > PATIENCE ? Date.parse(rep) : null;
+}
 async function etat(dsn) {
-  const demande = demanderMesures(dsn);
   const l = await api('GET', `/apiv1/dsns/${dsn}/properties.json?` + PROPS.map(n => 'names[]=' + n).join('&'));
-  const p = {}; for (const x of l) p[x.property.name] = x.property.value;
+  const p = {}, dates = {}; for (const { property: x } of l) { p[x.name] = x.value; dates[x.name] = x.data_updated_at; }
+  const silencieuse = muette(dsn, p.refresh, dates), demande = demanderMesures(dsn);
   // Une clim met jusqu'à 25 s à confirmer : d'ici là, on garde affiché l'ordre envoyé.
   for (const [k, o] of Object.entries(attente[dsn] || {})) { if (p[k] === o.v || Date.now() > o.fin) delete attente[dsn][k]; else p[k] = o.v; }
   const t = p.display_temperature;
   const c = {
-    dsn, mode: p.operation_mode, consigne: p.adjust_temperature != null ? p.adjust_temperature / 10 : 20, ventil: p.fan_speed,
+    dsn, muette: silencieuse, mode: p.operation_mode, consigne: p.adjust_temperature != null ? p.adjust_temperature / 10 : 20, ventil: p.fan_speed,
     balayage: p.af_vertical_swing, powerful: p.powerful_mode, eco: p.economy_mode, minheat: p.min_heat, lownoise: p.outdoor_low_noise,
     caps: p.device_capabilities || FULL_CAPS, piece: t ? Math.round((t / 100 - 50) * 2) / 2 : null,
   };
@@ -357,7 +368,7 @@ const TRACE = {
   muet: 'M4 10v4h4l5 4V6L8 10zM17 10l4 4M21 10l-4 4', soleil: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600 19 19M19 5l-1.400 1.400M6.400 17.600 5 19',
   lune: 'M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z', retour: 'M15 5l-7 7 7 7', suite: 'M9 5l7 7-7 7', relire: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
   stats: 'M3 17l5-6 4 3 8-9M3 21h18', horloge: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.500 2', regl: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM8 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z',
-  plus: 'M12 5v14M5 12h14', moins: 'M5 12h14',
+  plus: 'M12 5v14M5 12h14', alerte: 'M12 4 2.500 20h19zM12 10v4M12 17v.1', moins: 'M5 12h14',
 };
 const I = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${TRACE[n]}"/></svg>`;
 const f = (c, d) => `<path fill="var(--${c})" d="${d}"/>`, r = (c, x, y, w, h, rx = 0) => `<rect fill="var(--${c})" x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"/>`;
@@ -380,7 +391,7 @@ function decor(c) {
 }
 const VITESSE = { 4: '1.8s', 0: '3s', 1: '2.2s', 2: '1.5s', 3: '1s' };
 const ON = c => c.mode !== 0 && c.mode != null;
-const classe = c => `p ${ON(c) ? 'on m' + c.mode : 'off'}${c.balayage ? ' swing' : ''}`;
+const classe = c => `p ${ON(c) && !c.muette ? 'on m' + c.mode : 'off'}${c.balayage ? ' swing' : ''}`;
 const style = c => `style="--v:${VITESSE[c.ventil] || '1.8s'}"`;
 const trouver = dsn => data.find(c => c.dsn === dsn);
 const nomDe = c => NOMS[c.dsn] || 'Clim';
@@ -389,6 +400,7 @@ const cible = c => c.minheat ? 10 : Math.round(c.consigne);
 const jourDe = t => { const d = new Date(t).toDateString(); return d === new Date().toDateString() ? "aujourd'hui" : d === new Date(Date.now() + 864e5).toDateString() ? 'demain' : 'le ' + new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }); };
 const quand = p => p.quotidien ? 'tous les jours' : jourDe(p.at);
 const liste = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' et ' + a.at(-1);
+const depuisQuand = t => (new Date(t).toDateString() === new Date().toDateString() ? '' : 'le ' + new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + ' à ') + heure(t);
 const heure = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
 /* ================= Écrans ================= */
@@ -399,18 +411,19 @@ function infos(cls) {
     <button class="suite" data-tab="prog">${I('horloge')}<span>${pr ? `<b>${esc(nomDe(pr.c))} s'${pr.k === 'allumage' ? 'allume' : 'éteint'} à ${esc(pr.p.h)}</b><small>${quand(pr.p)}, prochain horaire</small>` : '<b>Aucun horaire prévu</b><small>Programmer un allumage ou une extinction</small>'}</span>${I('suite')}</button></div>`;
 }
 function accueil() {
-  const on = data.filter(ON), n = on.length;
+  const mu = data.filter(c => c.muette), on = data.filter(c => ON(c) && !c.muette), n = on.length;
+  const silencieuses = mu.length ? `${esc(liste(mu.map(nomDe)))} : ne répond${mu.length > 1 ? 'ent' : ''} plus` : '';
   const etoiles = Array.from({ length: 34 }, (_, i) => `<circle cx="${(i * 137.500) % 800}" cy="${(i * 61.700) % 250}" r="${i % 5 ? 1.100 : 2}"/>`).join('');
   return `<section class="dehors"><div class="decor"><svg class="etoiles" viewBox="0 0 800 260" preserveAspectRatio="xMidYMin slice">${etoiles}</svg><div class="astre"></div>
       <svg class="nuages" viewBox="0 0 800 110" preserveAspectRatio="xMidYMid slice"><path d="M236 70a16 16 0 0 1 4-31 27 27 0 0 1 50-8 20 20 0 0 1 24 39zM520 100a13 13 0 0 1 3-25 22 22 0 0 1 41-6 16 16 0 0 1 20 31z"/></svg>
       <svg class="colline" viewBox="0 0 800 190" preserveAspectRatio="none"><path fill="var(--loin)" d="M0 70C130 10 260 30 400 62s270 22 400-32v160H0z"/><path fill="var(--bg)" d="M0 142c170-32 280-14 420-6s260 4 380-18v72H0z"/></svg></div>
-    <header class="tete"><div><h1>${n ? `${n} clim${n > 1 ? 's' : ''} allumée${n > 1 ? 's' : ''}` : 'Tout est éteint'}</h1><p>${n ? esc(liste(on.map(nomDe))) : 'Touchez une pièce pour la régler'}</p></div>
+    <header class="tete"><div><h1>${n ? `${n} clim${n > 1 ? 's' : ''} allumée${n > 1 ? 's' : ''}` : mu.length ? 'Une clim ne répond plus'.replace('Une clim ne répond', mu.length > 1 ? mu.length + ' clims ne répondent' : 'Une clim ne répond') : 'Tout est éteint'}</h1><p>${n ? esc(liste(on.map(nomDe))) : mu.length ? esc(liste(mu.map(nomDe))) : 'Touchez une pièce pour la régler'}</p>${n && silencieuses ? `<p class="alerte">${I('alerte')}${silencieuses}</p>` : ''}</div>
       <button class="rond relire" data-a="relire" aria-label="Actualiser${maj ? ', à jour à ' + heure(maj) : ''}">${I('relire')}</button></header>
     <div class="maison"><svg class="toit" viewBox="0 0 400 62" aria-hidden="true"><path fill="var(--toit2)" d="M292 6h30v42h-30z"/><path fill="var(--facade)" d="M288 2h38v8h-38z"/><path fill="var(--toit)" d="M62 12h276l62 42v8H0v-8z"/><path fill="var(--toit2)" d="M0 54h400v8H0z"/></svg>
-      <div class="pieces">${data.map(c => { const o = ON(c), h = c[o ? 'extinction' : 'allumage'];
+      <div class="pieces">${data.map(c => { const o = ON(c) && !c.muette, h = c[o ? 'extinction' : 'allumage'];
         return `<div class="case ${classe(c)}" ${style(c)}><button class="piece" data-ouvre="${esc(c.dsn)}">${decor(c)}<span class="txt"><div class="nom">${esc(nomDe(c))}</div><div class="gros">${c.piece != null ? deg(c.piece) : '–'}</div>
-          <div class="etat">${!c.enLigne ? 'Hors ligne' : o ? `${NOMS_MODE[c.mode] || 'Allumée'}, réglée sur ${cible(c)}°` : h ? `Éteinte jusqu'à ${esc(h.h)}` : 'Éteinte'}</div></span></button>
-          <button class="marche" data-a="onoff" data-dsn="${esc(c.dsn)}" role="switch" aria-checked="${o}" aria-label="${esc(nomDe(c))}">${I('marche')}</button></div>`; }).join('')}</div></div>
+          <div class="etat">${!c.enLigne ? 'Hors ligne' : c.muette ? 'Ne répond plus' : o ? `${NOMS_MODE[c.mode] || 'Allumée'}, réglée sur ${cible(c)}°` : h ? `Éteinte jusqu'à ${esc(h.h)}` : 'Éteinte'}</div></span></button>
+          <button class="marche" data-a="onoff" data-dsn="${esc(c.dsn)}" role="switch" aria-checked="${ON(c)}" aria-label="${esc(nomDe(c))}">${I('marche')}</button></div>`; }).join('')}</div></div>
     ${infos('infos-cote')}</section>${infos('infos-bas')}`;
 }
 function horaire(c, key) {
@@ -423,9 +436,11 @@ const fr = v => Math.max(0, Math.min(1, (v - 16) / 14));
 function detail(c) {
   const o = ON(c), m = o ? c.mode : c.dernier, t = cible(c), n = esc(nomDe(c));
   return `<div class="detail" data-dsn="${esc(c.dsn)}"><section class="scene ${classe(c)}" ${style(c)}>
-      <div class="barre"><button class="rond" data-a="retour" aria-label="Retour à la maison">${I('retour')}</button><button class="sw" data-a="onoff" role="switch" aria-checked="${o}"><span>${o ? 'Allumée' : 'Éteinte'}</span><span class="rail"><i></i></span></button></div>
-      <h1>${n}</h1><div class="consigne">${t}°</div><div class="ici">${!c.enLigne ? 'Clim hors ligne' : c.piece != null ? `Il fait ${deg(c.piece)} dans la pièce` : ''}</div>${decor(c)}</section>
+      <div class="barre"><button class="rond" data-a="retour" aria-label="Retour à la maison">${I('retour')}</button><button class="sw" data-a="onoff" role="switch" aria-checked="${o}"><span>${c.muette ? 'Sans réponse' : o ? 'Allumée' : 'Éteinte'}</span><span class="rail"><i></i></span></button></div>
+      <h1>${n}</h1><div class="consigne">${t}°</div><div class="ici">${!c.enLigne ? 'Clim hors ligne' : c.muette ? `${c.piece != null ? deg(c.piece) + ', d' : 'D'}ernière mesure ${depuisQuand(c.muette).replace(/^(?=\d)/, 'à ')}` : c.piece != null ? `Il fait ${deg(c.piece)} dans la pièce` : ''}</div>${decor(c)}</section>
     <section class="panneau p m${m}">
+      ${c.muette ? `<div class="panne" role="alert"><h2>${I('alerte')}Cette clim ne répond plus</h2><p>Aucune réponse depuis ${depuisQuand(c.muette)}. Les ordres arrivent chez Fujitsu, mais pas jusqu'à elle. En attendant, utilisez la télécommande.</p>
+        <p>Pour la reconnecter, sans couper le courant : appuyez sur WPS sur la Livebox, puis sur le bouton Wi-Fi avec les flèches en rond de la clim. Comptez dix minutes. Elle appliquera peut-être le dernier ordre envoyé.</p></div>` : ''}
       <div><h2>${o ? 'Température' : 'Température au prochain allumage'}</h2><div class="regle ${c.minheat ? 'bloque' : ''}"><button data-a="t" data-d="-1" aria-label="Moins chaud">${I('moins')}</button>
         <div class="glis"><input id="temp" type="range" min="16" max="30" step="1" value="${Math.round(c.consigne)}" style="--f:${fr(c.consigne)}" aria-label="Température demandée" ${c.minheat ? 'disabled' : ''}>${[16, 20, 25, 30].map(v => `<span style="--f:${fr(v)}">${v}°</span>`).join('')}</div>
         <button data-a="t" data-d="1" aria-label="Plus chaud">${I('plus')}</button></div>${c.minheat ? '<p class="mut">Le mode 10 °C Heat est actif : coupez-le plus bas pour choisir la température.</p>' : ''}</div>
@@ -436,15 +451,33 @@ function detail(c) {
     </section></div>`;
 }
 // Stats : vraies mesures du cloud Fujitsu sur 24 h (température lue par la clim, temps allumée).
+// Fujitsu refuse plus de 100 mesures par demande : on remonte le temps page par page.
+const iso = t => new Date(t).toISOString().slice(0, 19) + 'Z';
+async function historique(dsn, prop, depuis) {
+  const url = `/apiv1/dsns/${dsn}/properties/${prop}/datapoints.json?limit=100&filter[created_at_since_date]=${iso(depuis)}`, vus = new Map();
+  for (let i = 0, fin = null; i < 20; i++) {
+    const l = (await api('GET', url + (fin ? `&filter[created_at_end_date]=${iso(fin)}` : ''))).map(x => x.datapoint);
+    for (const d of l) vus.set(d.id ?? d.created_at + d.value, { t: Date.parse(d.created_at), v: d.value });
+    const debut = Math.min(...l.map(d => Date.parse(d.created_at)));
+    if (l.length < 100 || debut === fin) break;
+    fin = debut;
+  }
+  return [...vus.values()].filter(p => p.t >= depuis).sort((a, b) => a.t - b.t);
+}
 async function chargerStats() {
   const fin = Date.now(), depuis = fin - 864e5;
   const res = await Promise.all(data.map(async c => {
-    const pts = async p => { try { return (await api('GET', `/apiv1/dsns/${c.dsn}/properties/${p}/datapoints.json?limit=300`)).map(x => x.datapoint).map(d => ({ t: Date.parse(d.created_at), v: d.value })).sort((a, b) => a.t - b.t); } catch { return []; } };
-    const temp = (await pts('display_temperature')).filter(p => p.t >= depuis && p.v).map(p => ({ t: p.t, v: Math.round((p.v / 100 - 50) * 2) / 2 }));
-    const modes = await pts('operation_mode'), segs = [];
-    let on = (modes.filter(p => p.t < depuis).pop()?.v || 0) > 0, t0 = depuis;
-    for (const p of modes.filter(p => p.t >= depuis)) { const v = p.v > 0; if (v === on) continue; if (on) segs.push([t0, p.t]); on = v; t0 = p.t; }
-    if (on) segs.push([t0, fin]);
+    let mesures, modes, avant;
+    try {
+      [mesures, modes, avant] = await Promise.all([historique(c.dsn, 'display_temperature', depuis), historique(c.dsn, 'operation_mode', depuis),
+        api('GET', `/apiv1/dsns/${c.dsn}/properties/operation_mode/datapoints.json?limit=1&filter[created_at_end_date]=${iso(depuis)}`)]);
+    } catch { return { dsn: c.dsn, temp: [], segs: [], allumee: 0, erreur: true }; }
+    const arret = c.muette || fin; // muette : après sa dernière réponse, on ne sait plus rien
+    const temp = mesures.filter(p => p.v).map(p => ({ t: p.t, v: Math.round((p.v / 100 - 50) * 2) / 2 }));
+    const segs = [];
+    let on = (avant.at(-1)?.datapoint.value || 0) > 0, t0 = depuis;
+    for (const p of modes.filter(p => p.t <= arret)) { const v = p.v > 0; if (v === on) continue; if (on) segs.push([t0, p.t]); on = v; t0 = p.t; }
+    if (on && arret > t0) segs.push([t0, arret]);
     return { dsn: c.dsn, temp, segs, allumee: segs.reduce((s, [a, b]) => s + b - a, 0) };
   }));
   stats = { depuis, res }; if (vue === 'stats') draw();
@@ -453,7 +486,7 @@ const duree = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + ' mi
 function ongletStats() {
   if (!stats) return '<div class="page"><h1>Dernières 24 heures</h1><p class="mut">Lecture des mesures…</p></div>';
   return `<div class="page"><h1>Dernières 24 heures</h1><p class="mut">La courbe est la température lue par la clim, la bande colorée montre quand elle était allumée.</p>
-    <div class="liste">${stats.res.map((s, i) => { const c = trouver(s.dsn), v = s.temp.map(p => p.v); return `<div class="bloc"><div class="h"><h2>${esc(nomDe(c))}</h2><b>Allumée ${duree(s.allumee)}</b></div>${v.length > 1 ? `<svg class="graphe" data-g="${i}" role="img" aria-label="Température entre ${deg(Math.min(...v))} et ${deg(Math.max(...v))}"></svg>` : '<p class="mut" style="margin-top:10px">Pas assez de mesures sur 24 h.</p>'}</div>`; }).join('')}</div>
+    <div class="liste">${stats.res.map((s, i) => { const c = trouver(s.dsn), v = s.temp.map(p => p.v); return `<div class="bloc"><div class="h"><h2>${esc(nomDe(c))}</h2><b>${s.erreur ? '' : 'Allumée ' + duree(s.allumee)}</b></div>${v.length > 1 ? `<svg class="graphe" data-g="${i}" role="img" aria-label="Température entre ${deg(Math.min(...v))} et ${deg(Math.max(...v))}"></svg>` : `<p class="mut" style="margin-top:10px">${s.erreur ? "Fujitsu n'a pas donné les mesures de cette clim." : 'Pas assez de mesures sur 24 h.'}</p>`}${c.muette ? `<p class="mut">Ne répond plus depuis ${depuisQuand(c.muette)}.</p>` : ''}</div>`; }).join('')}</div>
     <p class="mut">Le capteur est dans la clim : il monte quand elle chauffe et juste après l'arrêt. Ces clims ne donnent pas leur consommation électrique.</p></div>`;
 }
 function tracer(sel) { // sel = { i, t } : point touché sur une courbe
