@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="nuit">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Clims">
+<meta name="theme-color" content="#12333c">
+<title>Clims</title>
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&display=swap">
+<style>
+  /* Deux ambiances : le jour et la nuit. Chaque pièce tire toutes ses couleurs d'une seule teinte, --k. */
+  :root { --bg: #f3f7f5; --carte: #fff; --creux: #e4ecea; --txt: #12292f; --mut: #51676d; --trait: #d3dedc;
+    --ciel1: #8fcbdc; --ciel2: #dcf0ee; --astre: #fff6d6; --loin: #b4d3cd; --facade: #fff; --toit: #35545c; --toit2: #284249; --alerte: #a92f1d;
+    --chaud: #ee6a3f; --froid: #3a8fd6; --auto: #b0608f; --sec: #c9962f; --vent: #23998f; --eteint: #8ea5aa; color-scheme: light; }
+  :root[data-theme=nuit] { --bg: #0e252c; --carte: #173640; --creux: #234753; --txt: #f0f6f5; --mut: #a3bcc1; --trait: #2a4d58;
+    --ciel1: #10303a; --ciel2: #2f6470; --astre: #f3ecd2; --loin: #17404a; --facade: #d9e2df; --toit: #0a1d23; --toit2: #06151a; --alerte: #ffab9b; color-scheme: dark; }
+
+  .p { --k: var(--eteint); --mur: color-mix(in oklab, var(--k) 34%, #fff); --m1: color-mix(in oklab, var(--k) 58%, #fff); --m2: color-mix(in oklab, var(--k) 78%, #1b3037);
+    --m3: color-mix(in oklab, var(--k) 10%, #fff); --sol: color-mix(in oklab, var(--k) 66%, #6b5d50); --enc: color-mix(in oklab, var(--k) 22%, #0d2026); --air: #fff; }
+  .p.m6 { --k: var(--chaud); } .p.m3 { --k: var(--froid); } .p.m2 { --k: var(--auto); } .p.m4 { --k: var(--sec); } .p.m5 { --k: var(--vent); }
+  [data-theme=nuit] .p { --mur: color-mix(in oklab, var(--k) 78%, #1a0f12); --m1: color-mix(in oklab, var(--k) 72%, #ffe9d0); --m2: color-mix(in oklab, var(--k) 50%, #0b1a20);
+    --m3: color-mix(in oklab, var(--k) 22%, #fff4e6); --sol: color-mix(in oklab, var(--k) 42%, #10191c); --enc: #fff; }
+  [data-theme=nuit] .p.off { --mur: #1d3e49; --m1: #35606c; --m2: #142e37; --m3: #6b8e97; --sol: #122a32; --enc: #dbe7e8; }
+
+  * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  [hidden] { display: none !important; }
+  html { overflow-anchor: none; background: var(--bg); -webkit-text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--txt); font: 500 16px/1.45 'Red Hat Display', ui-rounded, system-ui, sans-serif; overflow-x: clip; overscroll-behavior: none; transition: background-color .5s; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 34px; line-height: 1.05; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+  h2 { font-size: 19px; line-height: 1.2; font-weight: 700; }
+  .mut { color: var(--mut); font-size: 14px; }
+  svg { display: block; }
+  .i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  button { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; position: relative; overflow: hidden; transition: transform .2s cubic-bezier(.3,1.6,.5,1), background-color .3s, color .3s; }
+  button:active { transform: scale(.95); }
+  :focus-visible { outline: 3px solid var(--txt); outline-offset: 2px; }
+  .rip { position: absolute; border-radius: 50%; transform: scale(0); background: currentColor; opacity: .22; pointer-events: none; animation: rip .5s ease-out; }
+  @keyframes rip { to { transform: scale(2.2); opacity: 0; } }
+
+  .rond { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--carte) 62%, transparent); }
+  .tourne .i { animation: tour .9s linear infinite; }
+  @keyframes tour { to { transform: rotate(1turn); } }
+  .bt { min-height: 48px; padding: 0 20px; border-radius: 24px; background: var(--creux); display: inline-flex; align-items: center; justify-content: center; gap: 9px; }
+  .bt.fort { background: var(--txt); color: var(--bg); }
+  .bt.stop { color: var(--alerte); }
+
+  /* ---- Accueil : la maison en coupe ---- */
+  .dehors { position: relative; isolation: isolate; overflow: hidden; background: linear-gradient(var(--ciel1), var(--ciel2) 82%); padding: calc(18px + env(safe-area-inset-top)) max(16px, 4vw) 30px; }
+  .dehors .decor { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+  .astre { position: absolute; right: 41%; top: 82px; width: 46px; height: 46px; border-radius: 50%; background: var(--astre); }
+  [data-theme=nuit] .astre { background: none; box-shadow: inset -12px -4px 0 0 var(--astre); transform: rotate(-18deg); }
+  .etoiles { position: absolute; inset: 0 0 auto; width: 100%; height: 260px; fill: #fff; opacity: 0; }
+  [data-theme=nuit] .etoiles { opacity: .75; }
+  .nuages { position: absolute; top: 80px; left: 0; width: 100%; height: 110px; fill: #fff; opacity: .7; }
+  [data-theme=nuit] .nuages { opacity: .06; }
+  .colline { position: absolute; left: 0; bottom: -1px; width: 100%; height: 190px; }
+  .tete { display: flex; align-items: flex-start; gap: 12px; }
+  .tete > div { flex: 1; }
+  .tete p { margin-top: 6px; font-size: 16px; }
+  .maison { max-width: 640px; margin: 22px auto 0; }
+  .toit { width: calc(100% + 20px); margin: 0 -10px -1px; height: auto; }
+  .pieces { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; background: var(--facade); transition: background-color .5s; }
+  .case { position: relative; height: clamp(164px, 22.5vh, 210px); }
+  .piece { width: 100%; height: 100%; display: block; text-align: left; color: var(--enc); background: var(--mur); border-radius: 5px; transition: background-color .9s, color .6s, transform .2s; }
+  .piece:active { transform: scale(.985); }
+  .piece .txt { position: absolute; left: 12px; right: 8px; top: 9px; }
+  .piece .nom { font-size: 15px; font-weight: 700; line-height: 1.25; }
+  .piece .gros { font-size: 35px; font-weight: 600; line-height: 1.12; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .piece .etat { font-size: 13px; font-weight: 600; line-height: 1.3; max-width: 58%; }
+  .marche { position: absolute; right: 7px; bottom: 7px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--txt); }
+  .case.on .marche { background: #fff; color: color-mix(in oklab, var(--k) 80%, #000); }
+
+  /* Décor d'une pièce : mobilier, clim, souffle */
+  .meuble { position: absolute; left: 0; bottom: 0; width: 100%; height: 50%; }
+  .sol { position: absolute; inset: auto 0 0; height: 8%; background: var(--sol); transition: background-color .9s; }
+  .meuble *, .ac * { transition: fill .9s, stroke .9s; }
+  .piece .meuble { width: 76%; }
+  .ac { position: absolute; right: 10px; top: 40px; width: 35%; max-width: 104px; overflow: visible; }
+  .volet { transform-origin: 60px 35px; transition: transform .6s; }
+  .on .volet { transform: translateY(3px) scaleY(1.7); }
+  .led { fill: #9db0b4; } .on .led { fill: var(--k); }
+  .air { opacity: 0; transition: opacity .8s; transform-origin: 60px 40px; }
+  .on .air { opacity: 1; }
+  .air path { fill: none; stroke: url(#souffle); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 26 20; animation: souffle var(--v, 1.8s) linear infinite; }
+  .air path:nth-child(2) { animation-delay: -.7s; } .air path:nth-child(3) { animation-delay: -1.3s; } .air path:nth-child(4) { animation-delay: -.3s; }
+  .off .air path { animation-play-state: paused; }
+  @keyframes souffle { to { stroke-dashoffset: -92; } }
+  .swing .air { animation: balaye 5s ease-in-out infinite alternate; }
+  @keyframes balaye { from { transform: rotate(-9deg); } to { transform: rotate(13deg); } }
+
+  .infos { max-width: 640px; margin: 0 auto; padding: 4px 20px 0; display: grid; gap: 16px; }
+  .suite { display: flex; align-items: center; gap: 13px; width: 100%; text-align: left; min-height: 56px; border-radius: 12px; }
+  .suite > span { flex: 1; } .suite b { display: block; font-weight: 700; } .suite small { font-size: 14px; color: var(--mut); font-weight: 500; }
+
+  /* ---- Une pièce ---- */
+  .scene { position: relative; overflow: hidden; height: 392px; background: var(--mur); color: var(--enc); padding: calc(12px + env(safe-area-inset-top)) 18px 0; transition: background-color .9s, color .6s; view-transition-name: piece; }
+  .scene .barre { display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 2; }
+  .scene .rond { background: color-mix(in srgb, var(--m3) 26%, transparent); margin-left: -4px; }
+  .scene h1 { margin-top: 12px; font-size: 25px; position: relative; z-index: 2; }
+  .scene .consigne { font-size: 112px; font-weight: 600; line-height: .98; letter-spacing: -.055em; font-variant-numeric: tabular-nums; position: relative; z-index: 2; width: max-content; }
+  .scene .consigne.pop { animation: pop .28s cubic-bezier(.3,1.6,.5,1); transform-origin: 30% 60%; }
+  @keyframes pop { 40% { transform: scale(1.06); } }
+  .scene .ici { position: relative; z-index: 2; font-weight: 600; max-width: 48%; }
+  .scene .meuble { left: auto; right: 0; width: 100%; max-width: 420px; height: 150px; }
+  .scene .sol { height: 13px; }
+  .scene .ac { top: calc(env(safe-area-inset-top) + 82px); right: 20px; width: 41%; max-width: 230px; }
+  .sw { display: flex; align-items: center; gap: 11px; font-weight: 700; min-height: 46px; overflow: visible; }
+  .rail { width: 62px; height: 36px; border-radius: 18px; background: color-mix(in srgb, var(--enc) 28%, transparent); position: relative; transition: background-color .3s; }
+  .rail i { position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%; background: #fff; transition: transform .34s cubic-bezier(.3,1.5,.5,1); }
+  [aria-checked=true] > .rail { background: color-mix(in oklab, var(--k) 45%, #0b1a20); }
+  [aria-checked=true] > .rail i { transform: translateX(26px); }
+
+  .panneau { padding: 20px 18px 0; display: grid; gap: 26px; max-width: 620px; margin: 0 auto; width: 100%; }
+  .panneau h2 { margin-bottom: 11px; }
+  .regle { display: grid; grid-template-columns: 54px minmax(0, 1fr) 54px; gap: 10px; align-items: start; }
+  .regle > button { height: 60px; border-radius: 18px; background: var(--creux); display: grid; place-items: center; }
+  .regle.bloque { opacity: .45; pointer-events: none; }
+  .glis { position: relative; padding-bottom: 24px; }
+  .glis input { -webkit-appearance: none; appearance: none; width: 100%; height: 60px; margin: 0; display: block; border-radius: 18px; cursor: grab; touch-action: pan-y; background: linear-gradient(90deg, var(--k) calc(17px + var(--f) * (100% - 34px)), var(--creux) 0); }
+  .glis input::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 60px; border-radius: 18px; border: 14px solid var(--k); border-block-width: 10px; background: #fff; }
+  .glis input::-moz-range-thumb { width: 34px; height: 60px; border-radius: 18px; border: 14px solid var(--k); border-block-width: 10px; background: #fff; }
+  .glis span { position: absolute; bottom: 0; transform: translateX(-50%); left: calc(17px + var(--f) * (100% - 34px)); font-size: 13px; font-weight: 600; color: var(--mut); }
+  .choix { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--creux); border-radius: 20px; padding: 4px; }
+  .choix button { min-height: 64px; border-radius: 16px; display: grid; place-items: center; align-content: center; gap: 4px; font-size: 13px; }
+  .choix .sel { background: var(--k); color: #0c1d22; }
+  .choix .barres { width: 24px; height: 22px; } .choix .barres rect { fill: currentColor; opacity: .25; } .choix .barres .p1 { opacity: 1; }
+  .fonc { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); column-gap: 24px; }
+  .fonc button { display: flex; align-items: center; gap: 13px; min-height: 62px; text-align: left; width: 100%; border-radius: 10px; }
+  .fonc button > span:nth-child(2) { flex: 1; line-height: 1.25; } .fonc small { display: block; color: var(--mut); font-weight: 500; font-size: 13px; }
+  .panneau .rail { background: var(--creux); width: 54px; height: 32px; box-shadow: inset 0 0 0 1.5px var(--trait); } .panneau .rail i { width: 24px; height: 24px; background: var(--mut); }
+  .panneau [aria-checked=true] > .rail { background: var(--k); box-shadow: none; } .panneau [aria-checked=true] > .rail i { transform: translateX(22px); background: #fff; }
+  .horaire { background: var(--carte); border-radius: 20px; padding: 15px 16px; margin-bottom: 10px; }
+  .horaire .l { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .horaire .l > b { flex: 1; font-weight: 700; }
+  .horaire .bt { flex: 1; } .horaire .actions { display: flex; gap: 8px; margin-top: 12px; }
+  .horaire .mut { margin-top: 5px; }
+  input[type=time], input[type=email], input[type=password] { font: inherit; font-size: 17px; font-weight: 600; color: var(--txt); background: var(--creux); border: 0; border-radius: 14px; min-height: 46px; padding: 0 14px; }
+  .chq { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; } .chq input { width: 22px; height: 22px; margin: 0; accent-color: var(--vent); }
+
+  /* ---- Autres onglets ---- */
+  .page { max-width: 1040px; margin: 0 auto; padding: calc(24px + env(safe-area-inset-top)) 18px 0; }
+  .page > h1 { margin-bottom: 8px; } .page > .mut { max-width: 62ch; }
+  .liste { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; margin: 20px 0; }
+  .bloc { background: var(--carte); border-radius: 22px; padding: 17px 17px 15px; }
+  .bloc .h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .bloc .h b { font-weight: 700; white-space: nowrap; }
+  .graphe { width: 100%; height: 148px; margin-top: 8px; touch-action: pan-y; overflow: visible; }
+  .graphe text { fill: var(--mut); font-size: 12.5px; font-weight: 600; } .graphe .fort { fill: var(--txt); font-weight: 700; font-size: 13.5px; }
+  .jour { position: relative; height: 34px; margin: 14px 0 32px; border-radius: 10px; background: var(--creux); }
+  .jour i { position: absolute; top: 0; bottom: 0; background: var(--chaud); border-radius: 10px; } .jour i.pt { width: 6px; margin-left: -3px; border-radius: 3px; } .jour i.fin { background: var(--mut); }
+  .jour span { position: absolute; top: 37px; font-size: 12.5px; white-space: nowrap; color: var(--mut); transform: translateX(-50%); } .jour span:nth-of-type(1) { transform: none; } .jour span:last-child { transform: translateX(-100%); }
+  .prev { display: grid; gap: 3px; margin-bottom: 13px; }
+  .bloc .bt { width: 100%; } .bloc .bt + .bt { margin-top: 9px; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--creux); border-radius: 18px; padding: 4px; margin-top: 11px; } .seg button { min-height: 46px; border-radius: 14px; } .seg .sel { background: var(--txt); color: var(--bg); }
+  form { display: grid; gap: 11px; max-width: 420px; margin-top: 20px; } form input { width: 100%; min-height: 54px !important; }
+  .err { color: var(--alerte); font-weight: 600; } .occupe { opacity: .6; pointer-events: none; }
+
+  .fin-page { height: calc(112px + env(safe-area-inset-bottom)); }
+  .tabs { position: fixed; z-index: 5; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); translate: -50% 0; width: min(100% - 20px, 460px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 5px; border-radius: 26px; background: var(--carte); box-shadow: 0 8px 28px rgb(4 20 26 / .28); view-transition-name: tabs; }
+  .tabs button { min-height: 54px; border-radius: 21px; display: grid; place-items: center; align-content: center; gap: 2px; font-size: 12.5px; letter-spacing: -.01em; color: var(--mut); }
+  .tabs .act { background: var(--creux); color: var(--txt); }
+  .toast { position: fixed; z-index: 6; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); translate: -50% 0; width: max-content; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 14px; background: var(--txt); color: var(--bg); border-radius: 18px; padding: 8px 18px; min-height: 48px; font-weight: 600; animation: monte .3s cubic-bezier(.2,1.3,.4,1); }
+  .toast button { min-height: 44px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+  @keyframes monte { from { transform: translateY(20px); opacity: 0; } }
+  ::view-transition-group(piece) { animation-duration: .42s; animation-timing-function: cubic-bezier(.3,.9,.25,1); }
+  ::view-transition-old(piece), ::view-transition-new(piece) { height: 100%; width: 100%; object-fit: cover; object-position: top; }
+
+  @media (min-width: 900px) {
+    .dehors { min-height: 100dvh; display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 680px); justify-content: center; align-content: center; column-gap: 6vw; padding-bottom: 110px; }
+    .dehors .maison { grid-column: 2; grid-row: 1 / 3; margin: 0; width: 100%; max-width: none; }
+    .tete { align-self: end; padding-bottom: 26px; } h1 { font-size: 46px; }
+    .dehors .infos { padding: 0; margin: 0; align-self: start; }
+    .dehors .colline { height: 32%; } .astre { right: auto; left: 7%; top: 9%; width: 92px; height: 92px; }
+    .case { height: clamp(190px, 27vh, 270px); } .piece .nom { font-size: 18px; } .piece .gros { font-size: 46px; } .piece .etat { font-size: 15px; } .piece .txt { left: 16px; top: 13px; }
+    .piece .ac { max-width: 130px; right: 18px; } .toit { max-height: 15vh; }
+    .detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(440px, 560px); }
+    .scene { height: 100dvh; position: sticky; top: 0; padding: 24px 32px; } .scene h1 { font-size: 34px; margin-top: 4vh; } .scene .consigne { font-size: 190px; } .scene .ici { font-size: 19px; }
+    .scene .meuble { height: 40vh; max-width: none; } .scene .sol { height: 3.5vh; } .scene .ac { top: 130px; right: 48px; }
+    .panneau { padding: 36px 36px 0; }
+  }
+  @media (min-width: 900px) { .infos-bas { display: none; } }
+  @media (max-width: 899px) { .infos-cote { display: none !important; } }
+  @media (max-width: 350px) { .scene .consigne { font-size: 92px; } .piece .gros { font-size: 30px; } .tabs button { font-size: 11px; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="souffle" gradientUnits="userSpaceOnUse" x1="0" y1="42" x2="0" y2="150"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs></svg>
+<main id="app"></main>
+<div class="fin-page"></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<nav class="tabs" id="tabs" hidden></nav>
+
+<script>
+{
+/* ================= Serveur Fujitsu (même logique que la première version) ================= */
+const USER = 'https://user-field-eu.aylanetworks.com', ADS = 'https://ads-eu.aylanetworks.com';
+const APP = { app_id: 'FGLair-eu-id', app_secret: 'FGLair-eu-gpFbVBRoiJ8E3QWJ-QRULLL3j3U' };
+const NOMS = { AC000W003152860: 'Salon', AC000W003112764: 'Chambre', AC000W003152771: 'Dressing', AC000W003152655: 'Chambre invitée' };
+const ORDRE = ['AC000W003112764', 'AC000W003152771', 'AC000W003152655', 'AC000W003152860'];
+const DECOR = { AC000W003152860: 'salon', AC000W003112764: 'lit', AC000W003152771: 'penderie', AC000W003152655: 'invite' };
+// Comme la télécommande AR-REB1E : AUTO + vitesses 1 à 4 (valeurs Fujitsu 0 à 3)
+const FANS = [[4, 'Auto'], [0, '1'], [1, '2'], [2, '3'], [3, '4']];
+const MODES = [[6, 'Chaud', 'flamme'], [3, 'Froid', 'flocon'], [2, 'Auto', 'auto'], [4, 'Sec', 'goutte'], [5, 'Ventil.', 'vent']];
+const NOMS_MODE = { 6: 'Chaud', 3: 'Froid', 2: 'Auto', 4: 'Sec', 5: 'Ventilation' };
+const PROPS = ['operation_mode', 'adjust_temperature', 'fan_speed', 'af_vertical_swing', 'af_vertical_direction', 'af_vertical_num_dir', 'display_temperature', 'powerful_mode', 'economy_mode', 'min_heat', 'outdoor_low_noise', 'device_capabilities', 'auto_off_time', 'auto_on_off_time'];
+const FULL_CAPS = 227327; // AP-WD1E : toutes les fonctions de la télécommande
+const FONCTIONS = [
+  ['swing', 'balayage', 'af_vertical_swing', 1024, 'Swing', 'Le souffle balaie de haut en bas', 'swing'],
+  ['powerful', 'powerful', 'powerful_mode', 65536, 'Powerful', 'Puissance maximale', 'eclair'],
+  ['eco', 'eco', 'economy_mode', 4096, 'Economy', 'Consommation réduite', 'feuille'],
+  ['minheat', 'minheat', 'min_heat', 8192, '10 °C Heat', 'Garde la pièce à 10 °C', 'maison'],
+  ['lownoise', 'lownoise', 'outdoor_low_noise', 131072, 'Low noise ext.', 'Unité extérieure plus discrète', 'muet'],
+];
+const app = document.getElementById('app'), tabs = document.getElementById('tabs'), toastEl = document.getElementById('toast');
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const buzz = () => navigator.vibrate && navigator.vibrate(12);
+
+async function req(method, url, body, token) {
+  const h = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  if (token) h.Authorization = 'auth_token ' + token;
+  const r = await fetch(url, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = t; }
+  if (!r.ok) { const e = new Error(r.status === 401 ? 'Identifiants refusés' : 'Erreur ' + r.status); e.status = r.status; throw e; }
+  return d;
+}
+function save(d) {
+  store.set('access', d.access_token); store.set('refresh', d.refresh_token);
+  store.set('exp', String(Date.now() + (d.expires_in || 3600) * 1000));
+}
+// Un seul renouvellement à la fois : le serveur Fujitsu ne garde que quelques sessions par compte.
+let renouv = null;
+async function token(force) {
+  const a = store.get('access'), exp = +store.get('exp') || 0;
+  if (!force && a && exp > Date.now() + 60000) return a;
+  return renouv ??= renouveler().finally(() => { renouv = null; });
+}
+async function renouveler() {
+  const rf = store.get('refresh');
+  if (!rf) throw Object.assign(new Error('login'), { login: true });
+  try { save(await req('POST', USER + '/users/refresh_token.json', { user: { refresh_token: rf } })); return store.get('access'); }
+  catch (e) {
+    // Seul un refus du serveur oblige à se reconnecter ; un souci de réseau garde la connexion.
+    if (e.status === 401 || e.status === 403 || e.status === 422) { store.del('refresh'); throw Object.assign(new Error('login'), { login: true }); }
+    throw e;
+  }
+}
+async function api(method, path, body) {
+  let t = await token();
+  try { return await req(method, ADS + path, body, t); }
+  catch (e) { if (e.status === 401) { t = await token(true); return req(method, ADS + path, body, t); } throw e; }
+}
+
+let data = [], busy = 0, vue = null, maj = null, glisse = false, stats = null;
+const timers = {}, lastRefresh = {}, attente = {};
+// « refresh » demande à la clim de renvoyer ses mesures (température de la pièce en direct).
+function demanderMesures(dsn) {
+  if (Date.now() - (lastRefresh[dsn] || 0) < 60000) return false;
+  lastRefresh[dsn] = Date.now();
+  api('POST', `/apiv1/dsns/${dsn}/properties/refresh/datapoints.json`, { datapoint: { value: 1 } }).catch(() => {});
+  return true;
+}
+async function etat(dsn) {
+  const demande = demanderMesures(dsn);
+  const l = await api('GET', `/apiv1/dsns/${dsn}/properties.json?` + PROPS.map(n => 'names[]=' + n).join('&'));
+  const p = {}; for (const x of l) p[x.property.name] = x.property.value;
+  // Une clim met jusqu'à 25 s à confirmer : d'ici là, on garde affiché l'ordre envoyé.
+  for (const [k, o] of Object.entries(attente[dsn] || {})) { if (p[k] === o.v || Date.now() > o.fin) delete attente[dsn][k]; else p[k] = o.v; }
+  const t = p.display_temperature;
+  const c = {
+    dsn, mode: p.operation_mode, consigne: p.adjust_temperature != null ? p.adjust_temperature / 10 : 20, ventil: p.fan_speed,
+    balayage: p.af_vertical_swing, powerful: p.powerful_mode, eco: p.economy_mode, minheat: p.min_heat, lownoise: p.outdoor_low_noise,
+    caps: p.device_capabilities || FULL_CAPS, piece: t ? Math.round((t / 100 - 50) * 2) / 2 : null,
+  };
+  // Éteinte : comme la télécommande, on affiche le dernier mode utilisé.
+  c.dernier = +store.get('mode_' + dsn) || 0;
+  if (c.mode === 0) {
+    if (!c.dernier) try {
+      const h = await api('GET', `/apiv1/dsns/${dsn}/properties/operation_mode/datapoints.json?limit=20`);
+      const v = h.map(x => x.datapoint).sort((a, b) => a.created_at < b.created_at ? -1 : 1).map(x => x.value).filter(x => x > 1).pop();
+      if (v) { c.dernier = v; store.set('mode_' + dsn, v); }
+    } catch {}
+  } else if (c.mode > 1) { c.dernier = c.mode; store.set('mode_' + dsn, c.mode); }
+  if (!c.dernier) c.dernier = 6;
+  for (const k of ['allumage', 'extinction']) {
+    try { c[k] = JSON.parse((await api('GET', `/apiv1/dsns/${dsn}/data/${k}.json`)).datum.value); } catch { c[k] = null; }
+  }
+  if (demande) setTimeout(() => { if (!document.hidden && !busy) load(); }, 8000); // relit la mesure fraîche
+  return c;
+}
+async function load() {
+  busy++; charge(true);
+  try {
+    const devs = (await api('GET', '/apiv1/devices.json')).map(x => x.device);
+    const rang = d => (ORDRE.indexOf(d.dsn) + 99) % 99;
+    devs.sort((a, b) => rang(a) - rang(b));
+    const neuf = await Promise.all(devs.map(async d => ({ ...(await etat(d.dsn)), enLigne: d.connection_status === 'Online' })));
+    // Un ordre donné pendant la lecture reste prioritaire.
+    for (const c of neuf) for (const [k, o] of Object.entries(attente[c.dsn] || {})) appliquer(c, k, o.v);
+    data = neuf; maj = Date.now(); store.set('dernier_etat', JSON.stringify({ data, maj }));
+    if (vue !== 'stats' || !stats) draw();
+  } catch (e) {
+    if (e.login) loginForm();
+    else if (data.length) dire('Pas de réponse du serveur Fujitsu. Dernier état connu affiché.');
+    else { cle = null; app.innerHTML = `<div class="page"><h1>Pas de réponse</h1><p class="mut" style="margin-bottom:18px">Le serveur Fujitsu ne répond pas (${esc(e.message)}). Vérifiez la connexion internet du téléphone.</p><button class="bt fort" data-a="relire">Réessayer</button></div>`; }
+  }
+  busy--; charge(busy > 0);
+}
+const charge = on => document.querySelectorAll('.relire').forEach(b => b.classList.toggle('tourne', on));
+function appliquer(c, prop, v) {
+  if (prop === 'operation_mode') { c.mode = v; if (v > 1) c.dernier = v; }
+  else if (prop === 'adjust_temperature') c.consigne = v / 10;
+  else if (prop === 'fan_speed') c.ventil = v;
+  else { const f = FONCTIONS.find(f => f[2] === prop); if (f) c[f[1]] = v; }
+}
+// L'écran change tout de suite ; l'état réel est relu juste après.
+function prevoir(c, prop, v) { (attente[c.dsn] ??= {})[prop] = { v, fin: Date.now() + 40000 }; appliquer(c, prop, v); }
+async function set(c, prop, value) {
+  buzz(); prevoir(c, prop, value); draw();
+  try { await api('POST', `/apiv1/dsns/${c.dsn}/properties/${prop}/datapoints.json`, { datapoint: { value } }); }
+  catch (e) {
+    if (e.login) return loginForm();
+    delete attente[c.dsn][prop]; dire(`${nomDe(c)} : l'ordre n'est pas parti.`); load(); return;
+  }
+  setTimeout(load, 1500);
+}
+// Horaires programmés : rangés dans le cloud Fujitsu ; GitHub (allumage/allumage.js) passe toutes les 5 minutes environ.
+async function programmer(c, key, p) {
+  buzz();
+  const url = `/apiv1/dsns/${c.dsn}/data/${key}.json`;
+  try {
+    if (!p) await api('DELETE', url).catch(e => { if (e.status !== 404) throw e; });
+    else {
+      const value = JSON.stringify(p);
+      try { await api('PUT', url, { datum: { value } }); }
+      catch (e) { if (e.status !== 404) throw e; await api('POST', `/apiv1/dsns/${c.dsn}/data.json`, { datum: { key, value } }); }
+    }
+    const a = trouver(c.dsn) || c; a[key] = p; draw();
+    dire(p ? `${nomDe(c)} : ${key} à ${p.h}, ${quand(p)}.` : `${nomDe(c)} : ${key} annulé${key === 'allumage' ? '' : 'e'}.`);
+  } catch (e) { if (e.login) return loginForm(); dire("L'horaire n'a pas pu être enregistré."); }
+}
+
+/* ================= Dessins ================= */
+const TRACE = {
+  flamme: 'M12 3c1 4 5.500 5.500 5.500 10.500a5.500 5.500 0 0 1-11 0c0-2 1-3.300 2.200-4.300.2 1.500.9 2.200 1.700 2.300C11 9 10.500 6 12 3z',
+  flocon: 'M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500',
+  auto: 'M4 12a8 8 0 0 1 14-5.300M20 12a8 8 0 0 1-14 5.300M18.500 3v4h-4M5.500 21v-4h4', goutte: 'M12 3.500c3 4 6 6.800 6 10.500a6 6 0 0 1-12 0c0-3.700 3-6.500 6-10.500z',
+  vent: 'M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h7', marche: 'M12 3v9M6.500 6.500a8 8 0 1 0 11 0', swing: 'M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4',
+  eclair: 'M13 3 5 14h6l-1 7 8-11h-6z', feuille: 'M7 18C5 10 11 5 20 4c0 10-5 16-13 14zM4 21c2-5 5-8 9-10', maison: 'M3.500 11 12 4l8.500 7M6 9.500V20h12V9.500',
+  muet: 'M4 10v4h4l5 4V6L8 10zM17 10l4 4M21 10l-4 4', soleil: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600 19 19M19 5l-1.400 1.400M6.400 17.600 5 19',
+  lune: 'M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z', retour: 'M15 5l-7 7 7 7', suite: 'M9 5l7 7-7 7', relire: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
+  stats: 'M3 17l5-6 4 3 8-9M3 21h18', horloge: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.500 2', regl: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM8 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z',
+  plus: 'M12 5v14M5 12h14', moins: 'M5 12h14',
+};
+const I = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${TRACE[n]}"/></svg>`;
+const f = (c, d) => `<path fill="var(--${c})" d="${d}"/>`, r = (c, x, y, w, h, rx = 0) => `<rect fill="var(--${c})" x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"/>`;
+const lampe = (x, y) => r('m2', x + 10, y + 20, 3, 102 - y - 20) + r('m2', x + 3, 100, 17, 3, 1.5) + f('m3', `M${x + 4} ${y}h15l5 22h-25z`);
+const plante = x => f('m2', `M${x + 8} 78C${x - 6} 68 ${x - 6} 52 ${x} 44c8 8 11 20 10 34zM${x + 10} 78c0-20 6-32 16-36 3 14-3 28-14 36z`) + f('m1', `M${x + 9} 78c-3-16-1-32 5-42 6 12 4 30-3 42z`) + f('m3', `M${x} 78h20l-3 25h-14z`);
+const MEUBLES = {
+  lit: r('m2', 14, 48, 9, 55, 3) + r('m2', 20, 84, 122, 12, 2) + r('m2', 134, 92, 6, 11) + r('m3', 22, 72, 118, 15, 5) + f('m3', 'M25 72c-2-12 4-17 16-16 12 0 18 5 17 16z')
+    + f('m1', 'M50 73c4-14 18-17 34-14 20 4 34 0 48 4 9 2 11 8 11 27H50z') + f('m2', 'M50 73c4-14 18-17 34-14-14 2-20 10-21 31H50z') + r('m2', 154, 78, 30, 25, 3) + r('m1', 157, 82, 24, 8, 1) + r('m2', 168, 62, 3, 16) + f('m3', 'M162 48h15l5 16h-25z'),
+  penderie: r('m2', 18, 18, 4, 85, 2) + r('m2', 134, 18, 4, 85, 2) + r('m2', 14, 16, 128, 4, 2)
+    + f('m1', 'M30 28l8-6 8 6 5 48H25z') + f('m2', 'M38 22l8 6 5 48H38z') + f('m3', 'M56 28l7-6 7 6 7 12-6 4-1 18H56l-1-18-6-4z') + f('m1', 'M80 28l6-6 6 6-2 14 10 42H72l10-42z') + f('m2', 'M86 22l6 6-2 14 10 42H86z') + f('m3', 'M104 28l8-6 8 6 4 38h-24z') + r('sol', 111, 28, 2, 38)
+    + r('m2', 28, 91, 30, 12, 2) + r('m1', 62, 87, 26, 16, 2) + r('m3', 66, 92, 18, 3, 1) + r('m2', 154, 88, 34, 15, 6) + r('m1', 152, 82, 38, 10, 5),
+  invite: r('m2', 16, 56, 8, 47, 3) + r('m2', 114, 70, 7, 33, 3) + r('m2', 20, 86, 98, 9) + r('m3', 23, 73, 92, 15, 5) + f('m3', 'M27 74c-1-10 4-14 14-13 10 0 15 3 14 13z') + r('m1', 56, 71, 60, 21, 5) + r('m2', 56, 77, 60, 4) + r('m1', 80, 62, 25, 9, 3)
+    + r('m1', 132, 68, 38, 32, 4) + r('m2', 141, 68, 4, 32) + r('m2', 157, 68, 4, 32) + f('m2', 'M143 68v-8h16v8h-3v-5h-10v5z') + r('m2', 136, 99, 6, 4) + r('m2', 160, 99, 6, 4),
+  salon: lampe(8, 34) + r('m2', 44, 95, 5, 8) + r('m2', 131, 95, 5, 8) + r('m1', 44, 52, 92, 36, 9) + r('m2', 36, 66, 17, 32, 8) + r('m2', 127, 66, 17, 32, 8) + r('m2', 48, 78, 84, 19, 4) + r('m1', 50, 75, 39, 12, 4) + r('m1', 91, 75, 39, 12, 4) + f('m3', 'M56 58l18-3 3 18-18 3z') + plante(158),
+};
+function decor(c) {
+  return `<span class="sol"></span><svg class="meuble" viewBox="0 0 200 110" preserveAspectRatio="xMidYMax meet" aria-hidden="true">${r('sol', -300, 102, 800, 10)}${MEUBLES[DECOR[c.dsn] || 'salon']}</svg>
+    <svg class="ac" viewBox="0 0 120 40" aria-hidden="true"><g class="air"><path d="M22 42c0 26-8 50-20 82"/><path d="M47 42c0 30-4 58-12 90"/><path d="M73 42c0 30 0 60-3 94"/><path d="M98 42c1 30 3 56 2 84"/></g>
+      <rect width="120" height="36" rx="8" fill="#c3d0d1"/><path d="M8 0h104a8 8 0 0 1 8 8v16c-30 5-90 5-120 0V8a8 8 0 0 1 8-8z" fill="#fff"/><rect class="volet" x="9" y="30" width="102" height="4" rx="2" fill="#5b7278"/><circle class="led" cx="107" cy="12" r="3"/></svg>`;
+}
+const VITESSE = { 4: '1.8s', 0: '3s', 1: '2.2s', 2: '1.5s', 3: '1s' };
+const ON = c => c.mode !== 0 && c.mode != null;
+const classe = c => `p ${ON(c) ? 'on m' + c.mode : 'off'}${c.balayage ? ' swing' : ''}`;
+const style = c => `style="--v:${VITESSE[c.ventil] || '1.8s'}"`;
+const trouver = dsn => data.find(c => c.dsn === dsn);
+const nomDe = c => NOMS[c.dsn] || 'Clim';
+const deg = v => String(v).replace('.', ',') + '°';
+const cible = c => c.minheat ? 10 : Math.round(c.consigne);
+const jourDe = t => { const d = new Date(t).toDateString(); return d === new Date().toDateString() ? "aujourd'hui" : d === new Date(Date.now() + 864e5).toDateString() ? 'demain' : 'le ' + new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }); };
+const quand = p => p.quotidien ? 'tous les jours' : jourDe(p.at);
+const liste = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' et ' + a.at(-1);
+const heure = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+/* ================= Écrans ================= */
+function infos(cls) {
+  const n = data.filter(ON).length;
+  const pr = data.flatMap(c => ['allumage', 'extinction'].filter(k => c[k]).map(k => ({ c, k, p: c[k] }))).filter(x => x.p.at > Date.now()).sort((a, b) => a.p.at - b.p.at)[0];
+  return `<div class="infos ${cls}">${n ? `<button class="bt fort" data-a="toutoff">${I('marche')}Tout éteindre</button>` : ''}
+    <button class="suite" data-tab="prog">${I('horloge')}<span>${pr ? `<b>${esc(nomDe(pr.c))} s'${pr.k === 'allumage' ? 'allume' : 'éteint'} à ${esc(pr.p.h)}</b><small>${quand(pr.p)}, prochain horaire</small>` : '<b>Aucun horaire prévu</b><small>Programmer un allumage ou une extinction</small>'}</span>${I('suite')}</button></div>`;
+}
+function accueil() {
+  const on = data.filter(ON), n = on.length;
+  const etoiles = Array.from({ length: 34 }, (_, i) => `<circle cx="${(i * 137.500) % 800}" cy="${(i * 61.700) % 250}" r="${i % 5 ? 1.100 : 2}"/>`).join('');
+  return `<section class="dehors"><div class="decor"><svg class="etoiles" viewBox="0 0 800 260" preserveAspectRatio="xMidYMin slice">${etoiles}</svg><div class="astre"></div>
+      <svg class="nuages" viewBox="0 0 800 110" preserveAspectRatio="xMidYMid slice"><path d="M236 70a16 16 0 0 1 4-31 27 27 0 0 1 50-8 20 20 0 0 1 24 39zM520 100a13 13 0 0 1 3-25 22 22 0 0 1 41-6 16 16 0 0 1 20 31z"/></svg>
+      <svg class="colline" viewBox="0 0 800 190" preserveAspectRatio="none"><path fill="var(--loin)" d="M0 70C130 10 260 30 400 62s270 22 400-32v160H0z"/><path fill="var(--bg)" d="M0 142c170-32 280-14 420-6s260 4 380-18v72H0z"/></svg></div>
+    <header class="tete"><div><h1>${n ? `${n} clim${n > 1 ? 's' : ''} allumée${n > 1 ? 's' : ''}` : 'Tout est éteint'}</h1><p>${n ? esc(liste(on.map(nomDe))) : 'Touchez une pièce pour la régler'}</p></div>
+      <button class="rond relire" data-a="relire" aria-label="Actualiser${maj ? ', à jour à ' + heure(maj) : ''}">${I('relire')}</button></header>
+    <div class="maison"><svg class="toit" viewBox="0 0 400 62" aria-hidden="true"><path fill="var(--toit2)" d="M292 6h30v42h-30z"/><path fill="var(--facade)" d="M288 2h38v8h-38z"/><path fill="var(--toit)" d="M62 12h276l62 42v8H0v-8z"/><path fill="var(--toit2)" d="M0 54h400v8H0z"/></svg>
+      <div class="pieces">${data.map(c => { const o = ON(c), h = c[o ? 'extinction' : 'allumage'];
+        return `<div class="case ${classe(c)}" ${style(c)}><button class="piece" data-ouvre="${esc(c.dsn)}">${decor(c)}<span class="txt"><div class="nom">${esc(nomDe(c))}</div><div class="gros">${c.piece != null ? deg(c.piece) : '–'}</div>
+          <div class="etat">${!c.enLigne ? 'Hors ligne' : o ? `${NOMS_MODE[c.mode] || 'Allumée'}, réglée sur ${cible(c)}°` : h ? `Éteinte jusqu'à ${esc(h.h)}` : 'Éteinte'}</div></span></button>
+          <button class="marche" data-a="onoff" data-dsn="${esc(c.dsn)}" role="switch" aria-checked="${o}" aria-label="${esc(nomDe(c))}">${I('marche')}</button></div>`; }).join('')}</div></div>
+    ${infos('infos-cote')}</section>${infos('infos-bas')}`;
+}
+function horaire(c, key) {
+  const p = c[key], al = key === 'allumage';
+  return `<div class="horaire" data-key="${key}"><div class="l">${I(al ? 'soleil' : 'lune')}<b>${al ? 'Allumer' : 'Éteindre'} à</b><input type="time" aria-label="${al ? 'Heure d\'allumage' : 'Heure d\'extinction'}" value="${p ? esc(p.h) : ''}"></div>
+    ${p ? `<div class="mut">Prévu à ${esc(p.h)}, ${quand(p)}, à quelques minutes près</div>` : ''}
+    <div class="actions"><label class="chq"><input type="checkbox" ${p?.quotidien ? 'checked' : ''}>Chaque jour</label>${p ? '<button class="bt stop" data-a="prog0">Annuler</button>' : ''}<button class="bt" data-a="prog">${p ? 'Modifier' : 'Programmer'}</button></div></div>`;
+}
+const fr = v => Math.max(0, Math.min(1, (v - 16) / 14));
+function detail(c) {
+  const o = ON(c), m = o ? c.mode : c.dernier, t = cible(c), n = esc(nomDe(c));
+  return `<div class="detail" data-dsn="${esc(c.dsn)}"><section class="scene ${classe(c)}" ${style(c)}>
+      <div class="barre"><button class="rond" data-a="retour" aria-label="Retour à la maison">${I('retour')}</button><button class="sw" data-a="onoff" role="switch" aria-checked="${o}"><span>${o ? 'Allumée' : 'Éteinte'}</span><span class="rail"><i></i></span></button></div>
+      <h1>${n}</h1><div class="consigne">${t}°</div><div class="ici">${!c.enLigne ? 'Clim hors ligne' : c.piece != null ? `Il fait ${deg(c.piece)} dans la pièce` : ''}</div>${decor(c)}</section>
+    <section class="panneau p m${m}">
+      <div><h2>${o ? 'Température' : 'Température au prochain allumage'}</h2><div class="regle ${c.minheat ? 'bloque' : ''}"><button data-a="t" data-d="-1" aria-label="Moins chaud">${I('moins')}</button>
+        <div class="glis"><input id="temp" type="range" min="16" max="30" step="1" value="${Math.round(c.consigne)}" style="--f:${fr(c.consigne)}" aria-label="Température demandée" ${c.minheat ? 'disabled' : ''}>${[16, 20, 25, 30].map(v => `<span style="--f:${fr(v)}">${v}°</span>`).join('')}</div>
+        <button data-a="t" data-d="1" aria-label="Plus chaud">${I('plus')}</button></div>${c.minheat ? '<p class="mut">Le mode 10 °C Heat est actif : coupez-le plus bas pour choisir la température.</p>' : ''}</div>
+      <div><h2>Mode</h2><div class="choix">${MODES.map(([v, nom, ic]) => `<button data-a="mode" data-v="${v}" class="${m === v ? 'sel' : ''}" aria-pressed="${m === v}">${I(ic)}${nom}</button>`).join('')}</div></div>
+      <div><h2>Ventilation</h2><div class="choix">${FANS.map(([v, nom], i) => `<button data-a="fan" data-v="${v}" class="${c.ventil === v ? 'sel' : ''}" aria-pressed="${c.ventil === v}">${i ? `<svg class="barres" viewBox="0 0 24 22" aria-hidden="true">${[1, 2, 3, 4].map(b => `<rect class="${b <= i ? 'p1' : ''}" x="${b * 6 - 5}" y="${20 - b * 4.500}" width="4" height="${b * 4.500}" rx="1.500"/>`).join('')}</svg>` : I('auto')}${nom}</button>`).join('')}</div></div>
+      <div><h2>Fonctions</h2><div class="fonc">${FONCTIONS.filter(x => c.caps & x[3]).map(([id, champ, , , nom, aide, ic]) => `<button data-a="fonc" data-f="${id}" role="switch" aria-checked="${!!c[champ]}">${I(ic)}<span>${nom}<small>${aide}</small></span><span class="rail"><i></i></span></button>`).join('')}</div></div>
+      <div id="horaires"><h2>Horaires</h2>${horaire(c, 'allumage')}${horaire(c, 'extinction')}</div>
+    </section></div>`;
+}
+// Stats : vraies mesures du cloud Fujitsu sur 24 h (température lue par la clim, temps allumée).
+async function chargerStats() {
+  const fin = Date.now(), depuis = fin - 864e5;
+  const res = await Promise.all(data.map(async c => {
+    const pts = async p => { try { return (await api('GET', `/apiv1/dsns/${c.dsn}/properties/${p}/datapoints.json?limit=300`)).map(x => x.datapoint).map(d => ({ t: Date.parse(d.created_at), v: d.value })).sort((a, b) => a.t - b.t); } catch { return []; } };
+    const temp = (await pts('display_temperature')).filter(p => p.t >= depuis && p.v).map(p => ({ t: p.t, v: Math.round((p.v / 100 - 50) * 2) / 2 }));
+    const modes = await pts('operation_mode'), segs = [];
+    let on = (modes.filter(p => p.t < depuis).pop()?.v || 0) > 0, t0 = depuis;
+    for (const p of modes.filter(p => p.t >= depuis)) { const v = p.v > 0; if (v === on) continue; if (on) segs.push([t0, p.t]); on = v; t0 = p.t; }
+    if (on) segs.push([t0, fin]);
+    return { dsn: c.dsn, temp, segs, allumee: segs.reduce((s, [a, b]) => s + b - a, 0) };
+  }));
+  stats = { depuis, res }; if (vue === 'stats') draw();
+}
+const duree = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
+function ongletStats() {
+  if (!stats) return '<div class="page"><h1>Dernières 24 heures</h1><p class="mut">Lecture des mesures…</p></div>';
+  return `<div class="page"><h1>Dernières 24 heures</h1><p class="mut">La courbe est la température lue par la clim, la bande colorée montre quand elle était allumée.</p>
+    <div class="liste">${stats.res.map((s, i) => { const c = trouver(s.dsn), v = s.temp.map(p => p.v); return `<div class="bloc"><div class="h"><h2>${esc(nomDe(c))}</h2><b>Allumée ${duree(s.allumee)}</b></div>${v.length > 1 ? `<svg class="graphe" data-g="${i}" role="img" aria-label="Température entre ${deg(Math.min(...v))} et ${deg(Math.max(...v))}"></svg>` : '<p class="mut" style="margin-top:10px">Pas assez de mesures sur 24 h.</p>'}</div>`; }).join('')}</div>
+    <p class="mut">Le capteur est dans la clim : il monte quand elle chauffe et juste après l'arrêt. Ces clims ne donnent pas leur consommation électrique.</p></div>`;
+}
+function tracer(sel) { // sel = { i, t } : point touché sur une courbe
+  const vals = (stats?.res || []).flatMap(s => s.temp.map(p => p.v)); if (!vals.length) return;
+  const lo = Math.floor(Math.min(...vals)) - 1, hi = Math.ceil(Math.max(...vals)) + 1, d0 = stats.depuis;
+  document.querySelectorAll('.graphe').forEach(g => {
+    const i = +g.dataset.g, s = stats.res[i], W = g.clientWidth, x = t => 30 + (t - d0) / 864e5 * (W - 38), y = v => 14 + (hi - v) / (hi - lo) * 86;
+    const max = s.temp.reduce((a, b) => b.v > a.v ? b : a), grad = [lo + 1, hi - 1];
+    const heures = [0, 1, 2, 3, 4].map(k => d0 + k * 216e5);
+    let out = grad.map(v => `<path d="M30 ${y(v)}H${W - 8}" stroke="var(--trait)"/><text x="0" y="${y(v) + 4}">${v}°</text>`).join('')
+      + `<rect x="30" y="112" width="${W - 38}" height="12" rx="4" fill="var(--creux)"/>` + s.segs.map(([a, b]) => `<rect x="${x(a)}" y="112" width="${Math.max(3, x(b) - x(a))}" height="12" rx="4" fill="var(--chaud)"/>`).join('')
+      + heures.map((t, k) => `<text x="${x(t)}" y="142" text-anchor="${k ? k === 4 ? 'end' : 'middle' : 'start'}">${k === 4 ? 'maint.' : new Date(t).getHours() + ' h'}</text>`).join('')
+      + `<polyline points="${s.temp.map(p => x(p.t).toFixed(1) + ',' + y(p.v).toFixed(1)).join(' ')}" fill="none" stroke="var(--txt)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const p = sel?.i === i ? s.temp.reduce((a, b) => Math.abs(b.t - sel.t) < Math.abs(a.t - sel.t) ? b : a) : max, px = x(p.t);
+    if (sel?.i === i) out += `<path d="M${px} 14V124" stroke="var(--mut)"/>`;
+    out += `<circle cx="${px}" cy="${y(p.v)}" r="5" fill="var(--txt)" stroke="var(--carte)" stroke-width="2"/><text class="fort" x="${px}" y="${y(p.v) - 10}" text-anchor="${px < 80 ? 'start' : px > W - 60 ? 'end' : 'middle'}">${deg(p.v)}${sel?.i === i ? ' à ' + heure(p.t) : ''}</text>`;
+    g.innerHTML = out;
+  });
+}
+function ongletProg() {
+  const pc = h => { const [a, b] = h.split(':').map(Number); return (a * 60 + b) / 14.4; };
+  const bande = c => { const a = c.allumage && pc(c.allumage.h), e = c.extinction && pc(c.extinction.h); let s = '';
+    if (a != null && e != null) s = a < e ? `<i style="left:${a}%;width:${e - a}%"></i>` : `<i style="left:0;width:${e}%"></i><i style="left:${a}%;right:0"></i>`;
+    else if (a != null) s = `<i class="pt" style="left:${a}%"></i>`; else if (e != null) s = `<i class="pt fin" style="left:${e}%"></i>`;
+    return `<div class="jour" aria-hidden="true">${s}${[0, 6, 12, 18, 24].map(h => `<span style="left:${h / .24}%">${h} h</span>`).join('')}</div>`; };
+  return `<div class="page"><h1>Programmation</h1><p class="mut">Les horaires partent même téléphone et PC éteints, à quelques minutes près.</p><div class="liste">${data.map(c => `<div class="bloc"><h2>${esc(nomDe(c))}</h2>${bande(c)}
+    <div class="prev">${c.allumage ? `<div>S'allume à <b>${esc(c.allumage.h)}</b>, ${quand(c.allumage)}</div>` : ''}${c.extinction ? `<div>S'éteint à <b>${esc(c.extinction.h)}</b>, ${quand(c.extinction)}</div>` : ''}${!c.allumage && !c.extinction ? '<div class="mut">Rien de programmé</div>' : ''}</div>
+    <button class="bt" data-ouvre="${esc(c.dsn)}" data-prog>${c.allumage || c.extinction ? 'Modifier' : 'Programmer'}</button></div>`).join('')}</div></div>`;
+}
+function ongletParam() {
+  const a = store.get('ambiance') || 'heure';
+  return `<div class="page"><h1>Paramètres</h1><div class="liste"><div class="bloc"><h2>Ambiance</h2><p class="mut">« Auto » suit le lever et le coucher du soleil.</p><div class="seg">${[['heure', 'Auto'], ['jour', 'Jour'], ['nuit', 'Nuit']].map(([v, n]) => `<button data-a="ambiance" data-v="${v}" class="${a === v ? 'sel' : ''}" aria-pressed="${a === v}">${n}</button>`).join('')}</div></div>
+    <div class="bloc"><h2>Compte FGLair</h2><p class="mut" style="margin-bottom:12px;overflow-wrap:anywhere">${esc(store.get('email') || 'Connecté')}${maj ? ', à jour à ' + heure(maj) : ''}</p><button class="bt" data-a="recharge">${I('relire')}Recharger l'appli</button><button class="bt stop" data-a="deco">Se déconnecter</button></div></div></div>`;
+}
+function loginForm(err) {
+  tabs.hidden = true; cle = null; data = []; vue = null; store.del('dernier_etat');
+  app.innerHTML = `<div class="page"><h1>Mes clims</h1><p class="mut">Connectez-vous une seule fois avec votre compte FGLair. Le mot de passe n'est pas gardé : seul un jeton de connexion reste dans ce téléphone.</p><form id="f">
+    <input id="em" type="email" placeholder="E-mail FGLair" aria-label="E-mail FGLair" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    <input id="pw" type="password" placeholder="Mot de passe FGLair" aria-label="Mot de passe FGLair" autocomplete="current-password" required>
+    <button class="bt fort">Se connecter</button>${err ? `<div class="err" role="alert">${esc(err)}</div>` : ''}</form></div>`;
+  const champ = document.getElementById('em'); champ.value = store.get('email') || '';
+  document.getElementById('f').onsubmit = async e => {
+    e.preventDefault(); e.target.classList.add('occupe');
+    try {
+      const em = champ.value.trim();
+      save(await req('POST', USER + '/users/sign_in.json', { user: { email: em, password: document.getElementById('pw').value, application: APP } }));
+      store.set('email', em); load();
+    } catch (x) { loginForm(x.status === 401 ? 'E-mail ou mot de passe incorrect.' : 'Connexion impossible : ' + x.message); }
+  };
+}
+
+/* ================= Affichage ================= */
+// Met à jour seulement ce qui a changé : les animations continuent et les couleurs glissent d'un état à l'autre.
+function fondre(a, b) {
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+  for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) { a.setAttribute(name, value); if (name === 'value' && a.type === 'range' && !glisse) a.value = value; }
+  const x = [...a.childNodes].filter(n => !n.classList?.contains('rip')), y = [...b.childNodes];
+  y.forEach((n, i) => {
+    const o = x[i];
+    if (!o) a.appendChild(n);
+    else if (o.nodeName !== n.nodeName) o.replaceWith(n);
+    else if (o.nodeType === 1) fondre(o, n);
+    else if (o.data !== n.data) o.data = n.data;
+  });
+  x.slice(y.length).forEach(n => n.remove());
+}
+let cle = null;
+function draw() {
+  const c = trouver(vue), k = c ? c.dsn : ['stats', 'prog', 'param'].includes(vue) ? vue : '';
+  tabs.hidden = false;
+  tabs.innerHTML = [['', 'Accueil', 'maison'], ['stats', 'Stats', 'stats'], ['prog', 'Horaires', 'horloge'], ['param', 'Paramètres', 'regl']].map(([v, n, i]) => `<button data-tab="${v}" class="${(c ? '' : k) === v ? 'act' : ''}" ${(c ? '' : k) === v ? 'aria-current="page"' : ''}>${I(i)}${n}</button>`).join('');
+  if (k === 'stats' && !stats) chargerStats();
+  const html = !data.length && k !== 'param' ? '<div class="page"><h1>Aucune clim</h1><p class="mut">Ce compte FGLair ne contient aucune clim.</p></div>' : c ? detail(c) : k === 'stats' ? ongletStats() : k === 'prog' ? ongletProg() : k === 'param' ? ongletParam() : accueil();
+  if (cle === k) { const t = document.createElement('main'); t.id = 'app'; t.innerHTML = html; fondre(app, t); }
+  else { app.innerHTML = html; cle = k; }
+  charge(busy > 0);
+  if (k === 'stats' && stats) tracer();
+}
+// On entre dans la pièce touchée : elle s'agrandit jusqu'à devenir l'écran.
+function aller(v, apres, direct) {
+  const dsn = trouver(v) ? v : trouver(vue) ? vue : null, change = () => { vue = v; draw(); scrollTo(0, 0); apres?.(); };
+  const cadre = () => dsn && [...app.querySelectorAll('.piece')].find(e => e.dataset.ouvre === dsn);
+  if (direct || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return change();
+  const avant = cadre(); if (avant) avant.style.viewTransitionName = 'piece';
+  let ap; const tr = document.startViewTransition(() => { change(); ap = cadre(); if (ap) ap.style.viewTransitionName = 'piece'; });
+  tr.ready.catch(() => {}); tr.finished.finally(() => { if (ap) ap.style.viewTransitionName = ''; });
+}
+let tt; function dire(txt, bouton, action) {
+  toastEl.textContent = txt; toastEl.hidden = false;
+  if (bouton) { const b = document.createElement('button'); b.textContent = bouton; b.onclick = () => { toastEl.hidden = true; action(); }; toastEl.append(b); }
+  clearTimeout(tt); tt = setTimeout(() => { toastEl.hidden = true; }, bouton ? 7000 : 3500);
+}
+// Lever et coucher du soleil approximatifs en France, mois par mois.
+const SOLEIL = [[8.6, 17.4], [7.9, 18.2], [7, 18.9], [7, 20.6], [6.2, 21.3], [5.8, 21.9], [6, 21.8], [6.7, 21.1], [7.4, 20], [8, 19], [7.8, 17.2], [8.5, 16.9]];
+function ambiance() {
+  const a = store.get('ambiance'), d = new Date(), h = d.getHours() + d.getMinutes() / 60, [l, c] = SOLEIL[d.getMonth()];
+  const t = a === 'jour' || a === 'nuit' ? a : h >= l && h < c ? 'jour' : 'nuit';
+  document.documentElement.dataset.theme = t; document.querySelector('meta[name=theme-color]').content = t === 'jour' ? '#8fcbdc' : '#10303a';
+}
+
+/* ================= Gestes ================= */
+function regler(c, v, attendre = 800) {
+  v = Math.max(16, Math.min(30, v)); if (v === c.consigne && attendre) return;
+  buzz(); prevoir(c, 'adjust_temperature', v * 10); draw();
+  const n = app.querySelector('.consigne'); if (n) { n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop'); }
+  clearTimeout(timers[c.dsn]);
+  timers[c.dsn] = setTimeout(() => { timers[c.dsn] = null; set(trouver(c.dsn) || c, 'adjust_temperature', v * 10); }, attendre);
+}
+history.scrollRestoration = 'manual'; history.replaceState({ vue: null }, '');
+addEventListener('popstate', e => { if (data.length) aller(e.state?.vue || null, null, e.hasUAVisualTransition); });
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button'); if (!b || b.classList.contains('sw')) return;
+  const q = b.getBoundingClientRect(), s = Math.max(q.width, q.height), d = document.createElement('span');
+  d.className = 'rip'; d.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - q.left - s / 2}px;top:${e.clientY - q.top - s / 2}px`;
+  b.appendChild(d); setTimeout(() => d.remove(), 500);
+});
+app.addEventListener('input', e => { if (e.target.id !== 'temp') return; glisse = true; const c = trouver(vue); if (c) regler(c, +e.target.value); });
+app.addEventListener('change', e => { if (e.target.id === 'temp') { glisse = false; } });
+app.addEventListener('pointermove', e => {
+  const g = e.target.closest?.('.graphe'); if (!g || !stats) return;
+  const q = g.getBoundingClientRect(); tracer({ i: +g.dataset.g, t: stats.depuis + (e.clientX - q.left - 30) / (q.width - 38) * 864e5 });
+});
+document.addEventListener('click', e => {
+  const tb = e.target.closest('[data-tab]');
+  if (tb) {
+    buzz(); const v = tb.dataset.tab || null; if (v === vue) return scrollTo({ top: 0, behavior: 'smooth' });
+    if (v === 'stats') stats = null; // mesures fraîches à chaque visite
+    if (vue && !trouver(vue) && v) history.replaceState({ vue: v }, ''); else history.pushState({ vue: v }, '');
+    return aller(v);
+  }
+  const o = e.target.closest('[data-ouvre]');
+  if (o) { buzz(); history.pushState({ vue: o.dataset.ouvre }, ''); return aller(o.dataset.ouvre, o.hasAttribute('data-prog') ? () => document.getElementById('horaires').scrollIntoView() : null); }
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const a = b.dataset.a, c = trouver(b.dataset.dsn || b.closest('.detail')?.dataset.dsn);
+  if (a === 'relire') { buzz(); load(); }
+  else if (a === 'retour') { buzz(); history.back(); }
+  else if (a === 'recharge') location.replace(location.pathname + '?v=' + Date.now());
+  else if (a === 'deco') { ['access', 'refresh', 'exp'].forEach(store.del); loginForm(); }
+  else if (a === 'ambiance') { buzz(); store.set('ambiance', b.dataset.v); ambiance(); draw(); }
+  else if (a === 'toutoff') {
+    const l = data.filter(ON).map(c => [c.dsn, c.mode]); l.forEach(([d]) => set(trouver(d), 'operation_mode', 0));
+    dire(l.length > 1 ? `${l.length} clims éteintes` : 'Clim éteinte', 'Rallumer', () => l.forEach(([d, m]) => set(trouver(d), 'operation_mode', m)));
+  }
+  else if (!c) return;
+  else if (a === 'onoff') { if (ON(c)) { store.set('mode_' + c.dsn, c.dernier); set(c, 'operation_mode', 0); } else set(c, 'operation_mode', c.dernier || 6); }
+  else if (a === 'mode') {
+    // Comme la télécommande : éteinte, MODE change seulement le mode qui sera utilisé à l'allumage.
+    c.dernier = +b.dataset.v; store.set('mode_' + c.dsn, c.dernier);
+    if (ON(c)) set(c, 'operation_mode', c.dernier); else { buzz(); draw(); }
+  }
+  else if (a === 'fan') set(c, 'fan_speed', +b.dataset.v);
+  else if (a === 'fonc') { const x = FONCTIONS.find(x => x[0] === b.dataset.f); set(c, x[2], c[x[1]] ? 0 : 1); }
+  else if (a === 't') regler(c, Math.round(c.consigne) + +b.dataset.d);
+  else if (a === 'prog' || a === 'prog0') {
+    const bl = b.closest('.horaire'), inp = bl.querySelector('[type=time]');
+    if (a === 'prog0') { inp.value = ''; programmer(c, bl.dataset.key, null); return; }
+    if (!inp.value) { dire("Choisissez d'abord une heure."); inp.focus(); return; }
+    const [h, m] = inp.value.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0);
+    if (d <= Date.now()) d.setDate(d.getDate() + 1);
+    programmer(c, bl.dataset.key, { at: d.getTime(), h: inp.value, mode: c.dernier || 6, quotidien: bl.querySelector('[type=checkbox]').checked });
+  }
+});
+addEventListener('resize', () => { if (vue === 'stats' && stats) tracer(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('refresh')) { ambiance(); load(); } });
+setInterval(() => { ambiance(); if (!document.hidden && !busy && !document.activeElement?.matches('input:not([type=range])') && !Object.values(timers).some(Boolean) && store.get('refresh')) load(); }, 30000);
+try { navigator.storage?.persist?.(); } catch {}
+ambiance();
+if (store.get('refresh')) {
+  // Ouverture immédiate sur le dernier état connu, puis l'état réel.
+  try { const d = JSON.parse(store.get('dernier_etat')); if (d?.data?.length) { data = d.data; maj = d.maj; draw(); } } catch {}
+  if (!data.length) app.innerHTML = '<div class="page"><h1>Mes clims</h1><p class="mut">Lecture de l\'état des clims…</p></div>';
+  load();
+} else loginForm();
+}
+</script>
+</body>
+</html>
