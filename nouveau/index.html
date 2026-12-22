@@ -266,22 +266,26 @@ const timers = {}, lastRefresh = {}, attente = {};
 function demanderMesures(dsn) {
   if (Date.now() - (lastRefresh[dsn] || 0) < 60000) return false;
   lastRefresh[dsn] = Date.now();
-  api('POST', `/apiv1/dsns/${dsn}/properties/refresh/datapoints.json`, { datapoint: { value: 1 } }).then(() => { const s = silence[dsn]; if (s) s.depuis ??= Date.now(); }, () => {});
+  api('POST', `/apiv1/dsns/${dsn}/properties/refresh/datapoints.json`, { datapoint: { value: 1 } }).catch(() => {});
   return true;
 }
 // Fujitsu dit « Online » même si le boîtier Wi-Fi de la clim est bloqué. Une clim saine répond à « refresh » en
-// quelques secondes (mesure datée, refresh remis à 0) : sans réponse après 75 s, on la dit muette.
-const silence = {}, PATIENCE = 75000;
-function muette(dsn, refresh, dates) {
-  const rep = dates.display_temperature; if (!rep) return null;
-  if (silence[dsn]?.rep !== rep) { const d = Date.parse(dates.refresh); silence[dsn] = { rep, depuis: refresh === 1 && Date.now() - d > PATIENCE ? d : null }; }
-  const s = silence[dsn];
-  return s.depuis && Date.now() - s.depuis > PATIENCE ? Date.parse(rep) : null;
+// quelques secondes (mesure datée, refresh remis à 0). On relit donc chez Fujitsu les demandes faites depuis sa dernière
+// réponse : si l'une attend depuis plus de 75 s, la clim est muette. Rien n'est gardé ici, actualiser ne change rien.
+const PATIENCE = 75000;
+async function muette(dsn, refresh, dates) {
+  const rep = Date.parse(dates.display_temperature);
+  if (!rep || refresh !== 1 || Date.now() - rep < PATIENCE) return null;
+  try {
+    const l = await api('GET', `/apiv1/dsns/${dsn}/properties/refresh/datapoints.json?limit=100&filter[created_at_since_date]=${iso(rep)}`);
+    const demandes = l.map(x => x.datapoint).filter(d => d.value === 1).map(d => Date.parse(d.created_at)).filter(t => t > rep + 10000);
+    return demandes.some(t => Date.now() - t > PATIENCE) ? rep : null;
+  } catch { return trouver(dsn)?.muette || null; }
 }
 async function etat(dsn) {
   const l = await api('GET', `/apiv1/dsns/${dsn}/properties.json?` + PROPS.map(n => 'names[]=' + n).join('&'));
   const p = {}, dates = {}; for (const { property: x } of l) { p[x.name] = x.value; dates[x.name] = x.data_updated_at; }
-  const silencieuse = muette(dsn, p.refresh, dates), demande = demanderMesures(dsn);
+  const silencieuse = await muette(dsn, p.refresh, dates), demande = demanderMesures(dsn);
   // Une clim met jusqu'à 25 s à confirmer : d'ici là, on garde affiché l'ordre envoyé.
   for (const [k, o] of Object.entries(attente[dsn] || {})) { if (p[k] === o.v || Date.now() > o.fin) delete attente[dsn][k]; else p[k] = o.v; }
   const t = p.display_temperature;
@@ -519,7 +523,7 @@ function ongletProg() {
 function ongletParam() {
   const a = store.get('ambiance') || 'heure';
   return `<div class="page"><h1>Paramètres</h1><div class="liste"><div class="bloc"><h2>Ambiance</h2><p class="mut">« Auto » suit le lever et le coucher du soleil.</p><div class="seg">${[['heure', 'Auto'], ['jour', 'Jour'], ['nuit', 'Nuit']].map(([v, n]) => `<button data-a="ambiance" data-v="${v}" class="${a === v ? 'sel' : ''}" aria-pressed="${a === v}">${n}</button>`).join('')}</div></div>
-    <div class="bloc"><h2>Compte FGLair</h2><p class="mut" style="margin-bottom:12px;overflow-wrap:anywhere">${esc(store.get('email') || 'Connecté')}${maj ? ', à jour à ' + heure(maj) : ''}</p><button class="bt" data-a="recharge">${I('relire')}Recharger l'appli</button><button class="bt stop" data-a="deco">Se déconnecter</button></div></div></div>`;
+    <div class="bloc"><h2>Compte FGLair</h2><p class="mut" style="margin-bottom:12px;overflow-wrap:anywhere">${esc(store.get('email') || 'Connecté')}${maj ? ', à jour à ' + heure(maj) : ''}</p><button class="bt" data-a="recharge">${I('relire')}Recharger l'appli</button><p class="mut" style="margin-top:10px">Nouvelle version, mise à jour du 23 décembre (2)</p><button class="bt stop" data-a="deco">Se déconnecter</button></div></div></div>`;
 }
 function loginForm(err) {
   tabs.hidden = true; cle = null; data = []; vue = null; store.del('dernier_etat');
