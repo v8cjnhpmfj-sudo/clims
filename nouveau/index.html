@@ -159,6 +159,8 @@
   .lignes { list-style: none; margin: 8px 0 0; padding: 0; } .lignes li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--trait); } .lignes li:first-child { border-top: 0; } .lignes b { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; } .lignes small { display: block; color: var(--mut); font-size: 13.5px; }
   .lignes .j { width: 58px; flex: none; } .lignes .b { flex: 1; height: 12px; border-radius: 4px; background: var(--creux); overflow: hidden; } .lignes .b i { display: block; height: 100%; border-radius: 4px; background: var(--chaud); } .lignes .d { width: 82px; flex: none; text-align: right; }
   .detail-stats { display: flex; align-items: center; gap: 12px; } .detail-stats .rond { background: var(--creux); flex: none; }
+  .voir span { margin-left: auto; margin-right: 6px; font-weight: 700; font-variant-numeric: tabular-nums; } .lignes b small { text-align: right; font-weight: 400; }
+  .reglage { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; margin-top: 10px; } .reglage select, .reglage input { width: auto; margin: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--trait); border-radius: 10px; background: var(--creux); color: inherit; font: inherit; font-size: 16px; } .reglage input { width: 96px; text-align: right; } .reglage option { color: #111; background: #fff; }
   .jour { position: relative; height: 34px; margin: 14px 0 32px; border-radius: 10px; background: var(--creux); }
   .jour i { position: absolute; top: 0; bottom: 0; background: var(--chaud); border-radius: 10px; } .jour i.pt { width: 6px; margin-left: -3px; border-radius: 3px; } .jour i.fin { background: var(--mut); }
   .jour span { position: absolute; top: 37px; font-size: 12.5px; white-space: nowrap; color: var(--mut); transform: translateX(-50%); } .jour span:nth-of-type(1) { transform: none; } .jour span:last-child { transform: translateX(-100%); }
@@ -523,8 +525,31 @@ const duree = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + ' mi
 function ongletStats() {
   if (!stats) return '<div class="page"><h1>Dernières 24 heures</h1><p class="mut">Lecture des mesures…</p></div>';
   return `<div class="page"><h1>Dernières 24 heures</h1><p class="mut">La courbe est la température lue par la clim, la bande colorée montre quand elle était allumée. Touchez une clim pour le détail.</p>
-    <div class="liste">${stats.res.map((s, i) => { const c = trouver(s.dsn), v = s.temp.map(p => p.v); return `<div class="bloc touche" data-stat="${esc(s.dsn)}"><div class="h"><h2>${esc(nomDe(c))}</h2><b>${s.erreur ? '' : !s.allumee ? 'Pas allumée' : (s.allumages ? s.allumages + ' fois, ' : 'Allumée ') + duree(s.allumee)}</b></div>${v.length > 1 ? `<svg class="graphe" data-g="${i}" role="img" aria-label="Température entre ${deg(Math.min(...v))} et ${deg(Math.max(...v))}"></svg>` : `<p class="mut" style="margin-top:10px">${s.erreur ? "Fujitsu n'a pas donné les mesures de cette clim." : 'Pas assez de mesures sur 24 h.'}</p>`}${c.muette || c.relais ? `<p class="mut">Fujitsu ne reçoit plus ses mesures depuis ${depuisQuand(c.muette || c.relais)}.</p>` : ''}<button class="voir" aria-label="Voir le détail : ${esc(nomDe(c))}">Voir le détail${I('suite')}</button></div>`; }).join('')}</div>
-    <p class="mut">Le capteur est dans la clim : il monte quand elle chauffe et juste après l'arrêt. Ces clims ne donnent pas leur consommation électrique.</p></div>`;
+    <div class="liste">${blocCout()}${stats.res.map((s, i) => { const c = trouver(s.dsn), v = s.temp.map(p => p.v); return `<div class="bloc touche" data-stat="${esc(s.dsn)}"><div class="h"><h2>${esc(nomDe(c))}</h2><b>${s.erreur ? '' : !s.allumee ? 'Pas allumée' : (s.allumages ? s.allumages + ' fois, ' : 'Allumée ') + duree(s.allumee)}</b></div>${v.length > 1 ? `<svg class="graphe" data-g="${i}" role="img" aria-label="Température entre ${deg(Math.min(...v))} et ${deg(Math.max(...v))}"></svg>` : `<p class="mut" style="margin-top:10px">${s.erreur ? "Fujitsu n'a pas donné les mesures de cette clim." : 'Pas assez de mesures sur 24 h.'}</p>`}${c.muette || c.relais ? `<p class="mut">Fujitsu ne reçoit plus ses mesures depuis ${depuisQuand(c.muette || c.relais)}.</p>` : ''}<button class="voir" aria-label="Voir le détail : ${esc(nomDe(c))}">Voir le détail${s.erreur || !s.allumee ? '' : `<span>${euros(kwhDe(s.dsn, s.segs))}</span>`}${I('suite')}</button></div>`; }).join('')}</div>
+    <p class="mut">Le capteur est dans la clim : il monte quand elle chauffe et juste après l'arrêt. Le prix du kWh et la taille des clims se règlent dans Paramètres.</p></div>`;
+}
+// Coût estimé. Les clims ne mesurent pas leur consommation : temps allumée × puissance normale donnée par Fujitsu × prix du kWh.
+// Watts absorbés [chaud, froid] : manuel technique Fujitsu ASYG07-14KMCC, valeurs nominales. Ventilation seule : une vingtaine de watts.
+const TAILLES = { '07': ['2 kW', 555, 450], '09': ['2,5 kW', 620, 630], 12: ['3,4 kW', 960, 935], 14: ['4,2 kW', 1410, 1220] };
+const PRIX = 0.2001; // tarif réglementé EDF, option Base, depuis le 1er août 2026
+const prixKwh = () => +store.get('prix_kwh') || PRIX;
+const tailleDe = dsn => TAILLES[store.get('taille_' + dsn)] ? store.get('taille_' + dsn) : dsn === 'AC000W003152860' ? '12' : '09'; // salon plus gros
+const watts = (dsn, mode) => { const [, chaud, froid] = TAILLES[tailleDe(dsn)]; return +mode === 5 ? 20 : +mode === 3 || +mode === 4 ? froid : chaud; };
+const kwhDe = (dsn, segs) => segs.reduce((q, x) => q + Object.entries(x[2].modes).reduce((r, [m, d]) => r + d / 36e5 * watts(dsn, m) / 1000, 0), 0);
+const euros = kwh => { const v = kwh * prixKwh(); return v > 0 && v < 0.01 ? 'moins de 1 centime' : v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }); };
+const joursLus = p => p.premier === null ? 0 : (Date.now() - Math.max(p.depuis, p.premier)) / 864e5;
+// Au rythme des derniers jours. Rien si une clim utilisée a moins de 2 jours de mesures.
+function parMois(l) {
+  let t = 0;
+  for (const [dsn, p] of l) { const k = kwhDe(dsn, p.segs), j = joursLus(p); if (!k) continue; if (j < 2) return ''; t += k / j * 30; }
+  return t ? 'À ce rythme, environ ' + Math.round(t * prixKwh()) + ' € par mois.' : '';
+}
+function blocCout() {
+  for (const c of data) if (!stats.sem[c.dsn]) chargerSemaine(c);
+  const lus = stats.res.filter(s => !s.erreur), sem = data.map(c => [c.dsn, stats.sem[c.dsn]]), pret = sem.every(([, p]) => p && !p.attend), bons = sem.filter(([, p]) => p?.segs);
+  const somme = l => euros(l.reduce((q, [dsn, p]) => q + kwhDe(dsn, p.segs), 0)), manque = lus.length < stats.res.length || pret && bons.length < sem.length;
+  return `<div class="bloc"><h2>Coût estimé, toutes les clims</h2><dl class="chiffres" style="margin-top:12px"><div><dt>24 heures</dt><dd>${lus.length ? somme(lus.map(s => [s.dsn, s])) : '–'}</dd></div><div><dt>7 jours</dt><dd>${!pret ? '…' : bons.length ? somme(bons) : '–'}</dd></div></dl>
+    <p class="mut" style="margin-top:12px">${pret && !manque ? parMois(bons) + ' ' : ''}${manque ? 'Il manque les mesures d\'une clim. ' : ''}C'est une estimation : le vrai coût peut être moitié moins ou moitié plus.</p></div>`;
 }
 const jourCourt = t => { const q = new Date(t).toDateString(); return q === new Date().toDateString() ? "Aujourd'hui" : q === new Date(Date.now() - 864e5).toDateString() ? 'Hier' : new Date(t).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }); };
 function detailStats(dsn) {
@@ -544,15 +569,16 @@ function detailStats(dsn) {
   const resume = !dernier ? 'Elle est restée éteinte.' : dernier[2].encours ? (perdue ? 'Elle était allumée à sa dernière réponse.' : 'Allumée en ce moment.') : `Dernier arrêt : ${jourCourt(dernier[1]).toLowerCase()} à ${heure(dernier[1])}.`;
   const manque = sem && s.premier > s.depuis ? ` Fujitsu n'a pas de données avant le ${new Date(s.premier).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}.` : '';
   const jours = sem ? Array.from({ length: 7 }, (_, k) => { const a = new Date(s.depuis); a.setDate(a.getDate() + 6 - k); const b = new Date(a); b.setDate(b.getDate() + 1);
-    return { a: +a, b: +b, d: s.segs.reduce((q, x) => q + Math.max(0, Math.min(x[1], +b) - Math.max(x[0], +a)), 0), n: neufs.filter(x => x[0] >= a && x[0] < b).length }; }) : [];
+    return { a: +a, b: +b, d: s.segs.reduce((q, x) => q + Math.max(0, Math.min(x[1], +b) - Math.max(x[0], +a)), 0), n: neufs.filter(x => x[0] >= a && x[0] < b).length,
+      k: s.segs.reduce((q, x) => q + kwhDe(dsn, [x]) * Math.max(0, Math.min(x[1], +b) - Math.max(x[0], +a)) / (x[1] - x[0] || 1), 0) }; }) : [];
   return `<div class="page">${tete}<div class="liste">
-    <div class="bloc"><dl class="chiffres">${chiffre('Allumée', s.allumages, 'fois')}${chiffre('Temps allumée', duree(s.allumee))}${chiffre('Durée moyenne', neufs.length ? duree(neufs.reduce((q, [a, b]) => q + b - a, 0) / neufs.length) : '–')}${chiffre('La plus longue', durees.length ? duree(Math.max(...durees)) : '–')}${temps.length ? chiffre('Au plus bas', deg(Math.min(...temps))) + chiffre('Au plus haut', deg(Math.max(...temps))) : ''}</dl>
-      <p class="mut" style="margin-top:14px">${resume}${manque}</p></div>
-    ${sem ? `<div class="bloc"><h2>Jour par jour</h2><ul class="lignes">${jours.map(j => `<li><span class="j">${j.a === new Date().setHours(0, 0, 0, 0) ? 'Auj.' : new Date(j.a).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })}</span>${s.premier === null || j.b <= s.premier ? '<span class="mut" style="flex:1">Pas de données</span>' : `<span class="b"><i style="width:${j.d / 864e3}%"></i></span><span class="d"><b>${duree(j.d)}</b><small>${j.n} fois</small></span>`}</li>`).join('')}</ul></div>`
+    <div class="bloc"><dl class="chiffres">${chiffre('Allumée', s.allumages, 'fois')}${chiffre('Temps allumée', duree(s.allumee))}${chiffre('Durée moyenne', neufs.length ? duree(neufs.reduce((q, [a, b]) => q + b - a, 0) / neufs.length) : '–')}${chiffre('La plus longue', durees.length ? duree(Math.max(...durees)) : '–')}${chiffre('Coût estimé', euros(kwhDe(dsn, s.segs)))}${chiffre('Électricité estimée', kwhDe(dsn, s.segs).toLocaleString('fr-FR', { maximumFractionDigits: 1 }), 'kWh')}${temps.length ? chiffre('Au plus bas', deg(Math.min(...temps))) + chiffre('Au plus haut', deg(Math.max(...temps))) : ''}</dl>
+      <p class="mut" style="margin-top:14px">${resume}${manque}${sem ? ' ' + parMois([[dsn, s]]) : ''}</p></div>
+    ${sem ? `<div class="bloc"><h2>Jour par jour</h2><ul class="lignes">${jours.map(j => `<li><span class="j">${j.a === new Date().setHours(0, 0, 0, 0) ? 'Auj.' : new Date(j.a).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })}</span>${s.premier === null || j.b <= s.premier ? '<span class="mut" style="flex:1">Pas de données</span>' : `<span class="b"><i style="width:${j.d / 864e3}%"></i></span><span class="d"><b>${duree(j.d)}</b><small>${j.d ? euros(j.k) : j.n + ' fois'}</small></span>`}</li>`).join('')}</ul></div>`
       : temps.length > 1 ? `<div class="bloc"><h2>Température lue par la clim</h2><svg class="graphe" data-g="${i}" role="img" aria-label="Température entre ${deg(Math.min(...temps))} et ${deg(Math.max(...temps))}"></svg></div>` : ''}
-    ${l.length ? `<div class="bloc"><h2>${s.segs.length > 20 ? 'Les 20 derniers allumages' : 'Chaque allumage'}</h2><ul class="lignes">${l.map(([a, b, x]) => `<li><span>${x.avant ? 'Déjà allumée avant' : jourCourt(a) + ' à ' + heure(a)}<small>${Object.keys(x.modes).map(m => NOMS_MODE[m] || 'Allumée').join(', ')}, ${x.encours ? (perdue ? 'suite inconnue' : 'encore allumée') : `éteinte ${!x.avant && jourCourt(a) === jourCourt(b) ? '' : jourCourt(b).toLowerCase() + ' '}à ${heure(b)}`}</small></span><b>${duree(b - a)}</b></li>`).join('')}</ul></div>
+    ${l.length ? `<div class="bloc"><h2>${s.segs.length > 20 ? 'Les 20 derniers allumages' : 'Chaque allumage'}</h2><ul class="lignes">${l.map(([a, b, x]) => `<li><span>${x.avant ? 'Déjà allumée avant' : jourCourt(a) + ' à ' + heure(a)}<small>${Object.keys(x.modes).map(m => NOMS_MODE[m] || 'Allumée').join(', ')}, ${x.encours ? (perdue ? 'suite inconnue' : 'encore allumée') : `éteinte ${!x.avant && jourCourt(a) === jourCourt(b) ? '' : jourCourt(b).toLowerCase() + ' '}à ${heure(b)}`}</small></span><b>${duree(b - a)}<small>${euros(kwhDe(dsn, [[a, b, x]]))}</small></b></li>`).join('')}</ul></div>
     <div class="bloc"><h2>Modes utilisés</h2><ul class="lignes">${Object.entries(modes).sort((a, b) => b[1] - a[1]).map(([m, d]) => `<li><span>${NOMS_MODE[m] || 'Autre'}</span><b>${duree(d)}</b></li>`).join('')}</ul></div>` : ''}</div>
-    <p class="mut">Les allumages de moins d'une minute ne sont pas comptés.${sem ? '' : ' Le capteur est dans la clim : il monte quand elle chauffe.'}</p></div>`;
+    <p class="mut">Coût estimé avec ${watts(dsn, 6)} W en chauffage et ${watts(dsn, 3)} W en froid (chiffres Fujitsu, taille ${TAILLES[tailleDe(dsn)][0]}) et ${String(prixKwh()).replace('.', ',')} € le kWh. Le vrai coût peut être moitié moins ou moitié plus. Les allumages de moins d'une minute ne sont pas comptés.${sem ? '' : ' Le capteur est dans la clim : il monte quand elle chauffe.'}</p></div>`;
 }
 function tracer(sel) { // sel = { i, t } : point touché sur une courbe
   const vals = (stats?.res || []).flatMap(s => s.temp.map(p => p.v)); if (!vals.length) return;
@@ -584,7 +610,10 @@ function ongletProg() {
 function ongletParam() {
   const a = store.get('ambiance') || 'heure';
   return `<div class="page"><h1>Paramètres</h1><div class="liste"><div class="bloc"><h2>Ambiance</h2><p class="mut">« Auto » suit le lever et le coucher du soleil.</p><div class="seg">${[['heure', 'Auto'], ['jour', 'Jour'], ['nuit', 'Nuit']].map(([v, n]) => `<button data-a="ambiance" data-v="${v}" class="${a === v ? 'sel' : ''}" aria-pressed="${a === v}">${n}</button>`).join('')}</div></div>
-    <div class="bloc"><h2>Compte FGLair</h2><p class="mut" style="margin-bottom:12px;overflow-wrap:anywhere">${esc(store.get('email') || 'Connecté')}${maj ? ', à jour à ' + heure(maj) : ''}</p><button class="bt" data-a="recharge">${I('relire')}Recharger l'appli</button><p class="mut" style="margin-top:10px">Nouvelle version, mise à jour du 23 décembre (4)</p><button class="bt stop" data-a="deco">Se déconnecter</button></div></div></div>`;
+    <div class="bloc"><h2>Coût estimé</h2><p class="mut">Prix du tarif réglementé EDF option Base. Si vous avez un autre contrat, mettez le prix écrit sur votre facture. La taille des clims est supposée : la vraie est écrite sur l'étiquette de l'appareil (07, 09, 12 ou 14).</p>
+      <label class="reglage">Prix du kWh, en euros<input id="prix" type="text" inputmode="decimal" autocomplete="off" value="${String(prixKwh()).replace('.', ',')}"></label>
+      ${data.map(c => `<label class="reglage">${esc(nomDe(c))}<select data-taille="${esc(c.dsn)}">${Object.entries(TAILLES).sort((a, b) => a[1][1] - b[1][1]).map(([k, t]) => `<option value="${k}" ${tailleDe(c.dsn) === k ? 'selected' : ''}>${k} (${t[0]})</option>`).join('')}</select></label>`).join('')}</div>
+    <div class="bloc"><h2>Compte FGLair</h2><p class="mut" style="margin-bottom:12px;overflow-wrap:anywhere">${esc(store.get('email') || 'Connecté')}${maj ? ', à jour à ' + heure(maj) : ''}</p><button class="bt" data-a="recharge">${I('relire')}Recharger l'appli</button><p class="mut" style="margin-top:10px">Nouvelle version, mise à jour du 23 décembre (5)</p><button class="bt stop" data-a="deco">Se déconnecter</button></div></div></div>`;
 }
 function loginForm(err) {
   tabs.hidden = true; cle = null; data = []; vue = null; store.del('dernier_etat');
@@ -669,7 +698,16 @@ document.addEventListener('pointerdown', e => {
   b.appendChild(d); setTimeout(() => d.remove(), 500);
 });
 app.addEventListener('input', e => { if (e.target.id !== 'temp') return; glisse = true; const c = trouver(vue); if (c) regler(c, +e.target.value); });
-app.addEventListener('change', e => { if (e.target.id === 'temp') { glisse = false; } });
+app.addEventListener('change', e => {
+  const el = e.target;
+  if (el.id === 'temp') glisse = false;
+  if (el.dataset.taille) store.set('taille_' + el.dataset.taille, el.value);
+  if (el.id === 'prix') {
+    let v = parseFloat(el.value.replace(',', '.')); if (v > 2) v /= 100; // prix tapé en centimes
+    if (v >= 0.01 && v <= 2) store.set('prix_kwh', String(+v.toFixed(4))); else store.del('prix_kwh');
+    el.value = String(prixKwh()).replace('.', ',');
+  }
+});
 app.addEventListener('pointermove', e => {
   const g = e.target.closest?.('.graphe'); if (!g || !stats) return;
   const q = g.getBoundingClientRect(); tracer({ i: +g.dataset.g, t: stats.depuis + (e.clientX - q.left - 30) / (q.width - 38) * 864e5 });
