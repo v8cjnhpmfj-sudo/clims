@@ -154,6 +154,11 @@
   .bloc .h b { font-weight: 700; white-space: nowrap; }
   .graphe { width: 100%; height: 148px; margin-top: 8px; touch-action: pan-y; overflow: visible; }
   .graphe text { fill: var(--mut); font-size: 12.5px; font-weight: 600; } .graphe .fort { fill: var(--txt); font-weight: 700; font-size: 13.5px; }
+  .touche { cursor: pointer; } .voir { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; margin-top: 6px; text-align: left; border-radius: 10px; }
+  .chiffres { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; margin: 0; } .chiffres dt { color: var(--mut); font-size: 14px; } .chiffres dd { margin: 0; font-size: 25px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; } .chiffres small { font-size: 14px; font-weight: 600; color: var(--mut); }
+  .lignes { list-style: none; margin: 8px 0 0; padding: 0; } .lignes li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--trait); } .lignes li:first-child { border-top: 0; } .lignes b { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; } .lignes small { display: block; color: var(--mut); font-size: 13.5px; }
+  .lignes .j { width: 58px; flex: none; } .lignes .b { flex: 1; height: 12px; border-radius: 4px; background: var(--creux); overflow: hidden; } .lignes .b i { display: block; height: 100%; border-radius: 4px; background: var(--chaud); } .lignes .d { width: 82px; flex: none; text-align: right; }
+  .detail-stats { display: flex; align-items: center; gap: 12px; } .detail-stats .rond { background: var(--creux); flex: none; }
   .jour { position: relative; height: 34px; margin: 14px 0 32px; border-radius: 10px; background: var(--creux); }
   .jour i { position: absolute; top: 0; bottom: 0; background: var(--chaud); border-radius: 10px; } .jour i.pt { width: 6px; margin-left: -3px; border-radius: 3px; } .jour i.fin { background: var(--mut); }
   .jour span { position: absolute; top: 37px; font-size: 12.5px; white-space: nowrap; color: var(--mut); transform: translateX(-50%); } .jour span:nth-of-type(1) { transform: none; } .jour span:last-child { transform: translateX(-100%); }
@@ -211,7 +216,7 @@ const DECOR = { AC000W003152860: 'salon', AC000W003112764: 'lit', AC000W00315277
 const FANS = [[4, 'Auto'], [0, '1'], [1, '2'], [2, '3'], [3, '4']];
 const MODES = [[6, 'Chaud', 'flamme'], [3, 'Froid', 'flocon'], [2, 'Auto', 'auto'], [4, 'Sec', 'goutte'], [5, 'Ventil.', 'vent']];
 const NOMS_MODE = { 6: 'Chaud', 3: 'Froid', 2: 'Auto', 4: 'Sec', 5: 'Ventilation' };
-const PROPS = ['operation_mode', 'adjust_temperature', 'fan_speed', 'af_vertical_swing', 'af_vertical_direction', 'af_vertical_num_dir', 'display_temperature', 'powerful_mode', 'economy_mode', 'min_heat', 'outdoor_low_noise', 'device_capabilities', 'refresh'];
+const PROPS = ['operation_mode', 'adjust_temperature', 'fan_speed', 'af_vertical_swing', 'af_vertical_direction', 'af_vertical_num_dir', 'display_temperature', 'powerful_mode', 'economy_mode', 'min_heat', 'outdoor_low_noise', 'device_capabilities', 'refresh', 'reboot_start'];
 const FULL_CAPS = 227327; // AP-WD1E : toutes les fonctions de la télécommande
 const FONCTIONS = [
   ['swing', 'balayage', 'af_vertical_swing', 1024, 'Swing', 'Le souffle balaie de haut en bas', 'swing'],
@@ -294,9 +299,13 @@ async function etat(dsn) {
   } catch {}
   // Une clim met jusqu'à 25 s à confirmer : d'ici là, on garde affiché l'ordre envoyé.
   for (const [k, o] of Object.entries(attente[dsn] || {})) { if (p[k] === o.v || Date.now() > o.fin) delete attente[dsn][k]; else p[k] = o.v; }
+  // Protection de la chambre (gardien/worker.js, chez Cloudflare) : son boîtier est programmé pour redémarrer à reboot_start
+  // (minutes depuis minuit), et l'heure est repoussée tant qu'elle répond. Bloquée, elle repart donc à cette heure au plus tard.
+  // Encore muette 5 h 40 après sa dernière réponse : ce redémarrage n'a pas suffi, on ne l'annonce plus.
+  const rb = p.reboot_start, relance = silencieuse && rb > 0 && Date.now() - silencieuse < 340 * 60000 ? [Math.floor(rb / 60), rb % 60].map(x => String(x).padStart(2, '0')).join(':') : null;
   const t = p.display_temperature;
   const c = {
-    dsn, muette: relais ? null : silencieuse, relais, mode: p.operation_mode, consigne: p.adjust_temperature != null ? p.adjust_temperature / 10 : 20, ventil: p.fan_speed,
+    dsn, muette: relais ? null : silencieuse, relais, relance, mode: p.operation_mode, consigne: p.adjust_temperature != null ? p.adjust_temperature / 10 : 20, ventil: p.fan_speed,
     balayage: p.af_vertical_swing, powerful: p.powerful_mode, eco: p.economy_mode, minheat: p.min_heat, lownoise: p.outdoor_low_noise,
     caps: p.device_capabilities || FULL_CAPS, piece: t ? Math.round((t / 100 - 50) * 2) / 2 : null,
   };
@@ -326,7 +335,7 @@ async function load() {
     // Un ordre donné pendant la lecture reste prioritaire.
     for (const c of neuf) for (const [k, o] of Object.entries(attente[c.dsn] || {})) appliquer(c, k, o.v);
     data = neuf; maj = Date.now(); store.set('dernier_etat', JSON.stringify({ data, maj }));
-    if (vue !== 'stats' || !stats) draw();
+    if (!enStats() || !stats) draw();
   } catch (e) {
     if (e.login) loginForm();
     else if (data.length) dire('Pas de réponse du serveur Fujitsu. Dernier état connu affiché.');
@@ -432,7 +441,7 @@ function accueil() {
     <div class="maison"><svg class="toit" viewBox="0 0 400 62" aria-hidden="true"><path fill="var(--toit2)" d="M292 6h30v42h-30z"/><path fill="var(--facade)" d="M288 2h38v8h-38z"/><path fill="var(--toit)" d="M62 12h276l62 42v8H0v-8z"/><path fill="var(--toit2)" d="M0 54h400v8H0z"/></svg>
       <div class="pieces">${data.map(c => { const o = ON(c) && !c.muette, h = c[o ? 'extinction' : 'allumage'];
         return `<div class="case ${classe(c)}" ${style(c)}><button class="piece" data-ouvre="${esc(c.dsn)}">${decor(c)}<span class="txt"><div class="nom">${esc(nomDe(c))}</div><div class="gros">${c.piece != null ? deg(c.piece) : '–'}</div>
-          <div class="etat">${!c.enLigne ? 'Hors ligne' : c.muette ? 'Ne répond plus' : o ? `${NOMS_MODE[c.mode] || 'Allumée'}, réglée sur ${cible(c)}°` : h ? `Éteinte jusqu'à ${esc(h.h)}` : 'Éteinte'}</div></span></button>
+          <div class="etat">${!c.enLigne ? 'Hors ligne' : c.muette ? (c.relance ? `Bloquée jusqu'à ${c.relance}` : 'Ne répond plus') : o ? `${NOMS_MODE[c.mode] || 'Allumée'}, réglée sur ${cible(c)}°` : h ? `Éteinte jusqu'à ${esc(h.h)}` : 'Éteinte'}</div></span></button>
           <button class="marche" data-a="onoff" data-dsn="${esc(c.dsn)}" role="switch" aria-checked="${ON(c)}" aria-label="${esc(nomDe(c))}">${I('marche')}</button></div>`; }).join('')}</div></div>
     ${infos('infos-cote')}</section>${infos('infos-bas')}`;
 }
@@ -450,7 +459,7 @@ function detail(c) {
       <h1>${n}</h1><div class="consigne">${t}°</div><div class="ici">${!c.enLigne ? 'Clim hors ligne' : c.muette ? `${c.piece != null ? deg(c.piece) + ', d' : 'D'}ernière mesure ${depuisQuand(c.muette).replace(/^(?=\d)/, 'à ')}` : c.piece != null ? `Il fait ${deg(c.piece)} dans la pièce` : ''}</div>${decor(c)}</section>
     <section class="panneau p m${m}">
       ${c.muette ? `<div class="panne" role="alert"><h2>${I('alerte')}Cette clim ne répond plus</h2><p>Aucune réponse depuis ${depuisQuand(c.muette)}. Les ordres arrivent chez Fujitsu, mais pas jusqu'à elle. En attendant, utilisez la télécommande.</p>
-        <p>Pour la reconnecter, sans couper le courant : appuyez sur WPS sur la Livebox, puis sur le bouton Wi-Fi avec les flèches en rond de la clim. Comptez dix minutes. Elle appliquera peut-être le dernier ordre envoyé.</p></div>` : c.relais ? `<p class="mut">Commandée par le PC, à laisser allumé : sa liaison avec Fujitsu est bloquée depuis ${depuisQuand(c.relais)}. Un ordre peut prendre jusqu'à 30 secondes.</p>` : ''}
+        <p>${c.enLigne && c.relance ? `Rien à faire : son boîtier Wi-Fi redémarre tout seul à ${c.relance} au plus tard, sans arrêter la clim. Elle répondra de nouveau juste après.` : 'Pour la reconnecter, sans couper le courant : appuyez sur WPS sur la Livebox, puis sur le bouton Wi-Fi avec les flèches en rond de la clim. Comptez dix minutes.'} Elle appliquera peut-être le dernier ordre envoyé.</p></div>` : c.relais ? `<p class="mut">Commandée par le PC, à laisser allumé : sa liaison avec Fujitsu est bloquée depuis ${depuisQuand(c.relais)}. Un ordre peut prendre jusqu'à 30 secondes.</p>` : ''}
       <div><h2>${o ? 'Température' : 'Température au prochain allumage'}</h2><div class="regle ${c.minheat ? 'bloque' : ''}"><button data-a="t" data-d="-1" aria-label="Moins chaud">${I('moins')}</button>
         <div class="glis"><input id="temp" type="range" min="16" max="30" step="1" value="${Math.round(c.consigne)}" style="--f:${fr(c.consigne)}" aria-label="Température demandée" ${c.minheat ? 'disabled' : ''}>${[16, 20, 25, 30].map(v => `<span style="--f:${fr(v)}">${v}°</span>`).join('')}</div>
         <button data-a="t" data-d="1" aria-label="Plus chaud">${I('plus')}</button></div>${c.minheat ? '<p class="mut">Le mode 10 °C Heat est actif : coupez-le plus bas pour choisir la température.</p>' : ''}</div>
@@ -463,9 +472,9 @@ function detail(c) {
 // Stats : vraies mesures du cloud Fujitsu sur 24 h (température lue par la clim, temps allumée).
 // Fujitsu refuse plus de 100 mesures par demande : on remonte le temps page par page.
 const iso = t => new Date(t).toISOString().slice(0, 19) + 'Z';
-async function historique(dsn, prop, depuis) {
+async function historique(dsn, prop, depuis, pages = 20) {
   const url = `/apiv1/dsns/${dsn}/properties/${prop}/datapoints.json?limit=100&filter[created_at_since_date]=${iso(depuis)}`, vus = new Map();
-  for (let i = 0, fin = null; i < 20; i++) {
+  for (let i = 0, fin = null; i < pages; i++) {
     const l = (await api('GET', url + (fin ? `&filter[created_at_end_date]=${iso(fin)}` : ''))).map(x => x.datapoint);
     for (const d of l) vus.set(d.id ?? d.created_at + d.value, { t: Date.parse(d.created_at), v: d.value });
     const debut = Math.min(...l.map(d => Date.parse(d.created_at)));
@@ -474,30 +483,76 @@ async function historique(dsn, prop, depuis) {
   }
   return [...vus.values()].filter(p => p.t >= depuis).sort((a, b) => a.t - b.t);
 }
+// Périodes allumées d'une clim : [début, fin, { avant, encours, modes }]. avant = déjà allumée au début de la période.
+// Un aller-retour de moins d'une minute (touche pressée deux fois) n'est pas un allumage.
+async function passages(c, depuis, fin) {
+  const [points, av] = await Promise.all([historique(c.dsn, 'operation_mode', depuis, 60),
+    api('GET', `/apiv1/dsns/${c.dsn}/properties/operation_mode/datapoints.json?limit=1&filter[created_at_end_date]=${iso(depuis)}`)]);
+  const arret = c.muette || c.relais || fin; // muette : après sa dernière réponse, on ne sait plus rien
+  const segs = []; let v = av.at(-1)?.datapoint.value || 0, t0 = depuis, seg = v ? [depuis, 0, { avant: true, modes: {} }] : null;
+  const compte = t => { if (seg) { seg[2].modes[v] = (seg[2].modes[v] || 0) + t - t0; seg[1] = t; } };
+  for (const p of points) {
+    if (p.t > arret || p.v === v) continue;
+    compte(p.t);
+    if (!p.v) { segs.push(seg); seg = null; } else if (!seg) seg = [p.t, 0, { modes: {} }];
+    v = p.v; t0 = p.t;
+  }
+  if (seg && arret > t0) { compte(arret); seg[2].encours = true; segs.push(seg); }
+  const l = segs.filter(([a, b, i]) => i.avant || i.encours || b - a >= 60000);
+  return { segs: l, premier: av.length ? depuis : points[0]?.t ?? null, allumages: l.filter(x => !x[2].avant).length, allumee: l.reduce((s, [a, b]) => s + b - a, 0) };
+}
 async function chargerStats() {
   const fin = Date.now(), depuis = fin - 864e5;
   const res = await Promise.all(data.map(async c => {
-    let mesures, modes, avant;
     try {
-      [mesures, modes, avant] = await Promise.all([historique(c.dsn, 'display_temperature', depuis), historique(c.dsn, 'operation_mode', depuis),
-        api('GET', `/apiv1/dsns/${c.dsn}/properties/operation_mode/datapoints.json?limit=1&filter[created_at_end_date]=${iso(depuis)}`)]);
-    } catch { return { dsn: c.dsn, temp: [], segs: [], allumee: 0, erreur: true }; }
-    const arret = c.muette || c.relais || fin; // muette : après sa dernière réponse, on ne sait plus rien
-    const temp = mesures.filter(p => p.v).map(p => ({ t: p.t, v: Math.round((p.v / 100 - 50) * 2) / 2 }));
-    const segs = [];
-    let on = (avant.at(-1)?.datapoint.value || 0) > 0, t0 = depuis;
-    for (const p of modes.filter(p => p.t <= arret)) { const v = p.v > 0; if (v === on) continue; if (on) segs.push([t0, p.t]); on = v; t0 = p.t; }
-    if (on && arret > t0) segs.push([t0, arret]);
-    return { dsn: c.dsn, temp, segs, allumee: segs.reduce((s, [a, b]) => s + b - a, 0) };
+      const [mesures, p] = await Promise.all([historique(c.dsn, 'display_temperature', depuis), passages(c, depuis, fin)]);
+      return { dsn: c.dsn, temp: mesures.filter(p => p.v).map(p => ({ t: p.t, v: Math.round((p.v / 100 - 50) * 2) / 2 })), ...p };
+    } catch { return { dsn: c.dsn, temp: [], segs: [], allumages: 0, allumee: 0, erreur: true }; }
   }));
-  stats = { depuis, res }; if (vue === 'stats') draw();
+  stats = { depuis, res, sem: {} }; if (enStats()) draw();
 }
+async function chargerSemaine(c) {
+  const st = stats, d = new Date(); st.sem[c.dsn] = { attend: true };
+  d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 6);
+  try { st.sem[c.dsn] = { depuis: +d, ...(await passages(c, +d, Date.now())) }; } catch { st.sem[c.dsn] = { erreur: true }; }
+  if (stats === st && enStats()) draw();
+}
+let periode = '24h';
+const enStats = () => !!vue?.startsWith('stats');
 const duree = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
 function ongletStats() {
   if (!stats) return '<div class="page"><h1>Dernières 24 heures</h1><p class="mut">Lecture des mesures…</p></div>';
-  return `<div class="page"><h1>Dernières 24 heures</h1><p class="mut">La courbe est la température lue par la clim, la bande colorée montre quand elle était allumée.</p>
-    <div class="liste">${stats.res.map((s, i) => { const c = trouver(s.dsn), v = s.temp.map(p => p.v); return `<div class="bloc"><div class="h"><h2>${esc(nomDe(c))}</h2><b>${s.erreur ? '' : 'Allumée ' + duree(s.allumee)}</b></div>${v.length > 1 ? `<svg class="graphe" data-g="${i}" role="img" aria-label="Température entre ${deg(Math.min(...v))} et ${deg(Math.max(...v))}"></svg>` : `<p class="mut" style="margin-top:10px">${s.erreur ? "Fujitsu n'a pas donné les mesures de cette clim." : 'Pas assez de mesures sur 24 h.'}</p>`}${c.muette || c.relais ? `<p class="mut">Fujitsu ne reçoit plus ses mesures depuis ${depuisQuand(c.muette || c.relais)}.</p>` : ''}</div>`; }).join('')}</div>
+  return `<div class="page"><h1>Dernières 24 heures</h1><p class="mut">La courbe est la température lue par la clim, la bande colorée montre quand elle était allumée. Touchez une clim pour le détail.</p>
+    <div class="liste">${stats.res.map((s, i) => { const c = trouver(s.dsn), v = s.temp.map(p => p.v); return `<div class="bloc touche" data-stat="${esc(s.dsn)}"><div class="h"><h2>${esc(nomDe(c))}</h2><b>${s.erreur ? '' : !s.allumee ? 'Pas allumée' : (s.allumages ? s.allumages + ' fois, ' : 'Allumée ') + duree(s.allumee)}</b></div>${v.length > 1 ? `<svg class="graphe" data-g="${i}" role="img" aria-label="Température entre ${deg(Math.min(...v))} et ${deg(Math.max(...v))}"></svg>` : `<p class="mut" style="margin-top:10px">${s.erreur ? "Fujitsu n'a pas donné les mesures de cette clim." : 'Pas assez de mesures sur 24 h.'}</p>`}${c.muette || c.relais ? `<p class="mut">Fujitsu ne reçoit plus ses mesures depuis ${depuisQuand(c.muette || c.relais)}.</p>` : ''}<button class="voir" aria-label="Voir le détail : ${esc(nomDe(c))}">Voir le détail${I('suite')}</button></div>`; }).join('')}</div>
     <p class="mut">Le capteur est dans la clim : il monte quand elle chauffe et juste après l'arrêt. Ces clims ne donnent pas leur consommation électrique.</p></div>`;
+}
+const jourCourt = t => { const q = new Date(t).toDateString(); return q === new Date().toDateString() ? "Aujourd'hui" : q === new Date(Date.now() - 864e5).toDateString() ? 'Hier' : new Date(t).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }); };
+function detailStats(dsn) {
+  const c = trouver(dsn), i = stats ? stats.res.findIndex(s => s.dsn === dsn) : -1, sem = periode === '7j';
+  const tete = `<div class="detail-stats"><button class="rond" data-a="retour" aria-label="Retour aux stats">${I('retour')}</button><h1>${esc(c ? nomDe(c) : 'Stats')}</h1></div>
+    <div class="seg" style="max-width:420px;grid-template-columns:1fr 1fr">${[['24h', '24 heures'], ['7j', '7 jours']].map(([v, n]) => `<button data-a="periode" data-v="${v}" class="${periode === v ? 'sel' : ''}" aria-pressed="${periode === v}">${n}</button>`).join('')}</div>`;
+  const mot = t => `<div class="page">${tete}<p class="mut" style="margin-top:18px">${t}</p></div>`;
+  if (!stats) return mot('Lecture des mesures…');
+  if (!c || i < 0) return mot('Cette clim est introuvable.');
+  if (sem && !stats.sem[dsn]) chargerSemaine(c);
+  const s = sem ? stats.sem[dsn] : stats.res[i];
+  if (s.attend) return mot('Lecture des 7 derniers jours…');
+  if (s.erreur) return mot("Fujitsu n'a pas donné les mesures de cette clim.");
+  const perdue = c.muette || c.relais, neufs = s.segs.filter(x => !x[2].avant), durees = s.segs.map(([a, b]) => b - a), modes = {}, temps = s.temp?.map(p => p.v) || [];
+  for (const x of s.segs) for (const [m, d] of Object.entries(x[2].modes)) modes[m] = (modes[m] || 0) + d;
+  const chiffre = (n, v, u = '') => `<div><dt>${n}</dt><dd>${v}${u ? ` <small>${u}</small>` : ''}</dd></div>`, dernier = s.segs.at(-1), l = s.segs.slice(-20).reverse();
+  const resume = !dernier ? 'Elle est restée éteinte.' : dernier[2].encours ? (perdue ? 'Elle était allumée à sa dernière réponse.' : 'Allumée en ce moment.') : `Dernier arrêt : ${jourCourt(dernier[1]).toLowerCase()} à ${heure(dernier[1])}.`;
+  const manque = sem && s.premier > s.depuis ? ` Fujitsu n'a pas de données avant le ${new Date(s.premier).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}.` : '';
+  const jours = sem ? Array.from({ length: 7 }, (_, k) => { const a = new Date(s.depuis); a.setDate(a.getDate() + 6 - k); const b = new Date(a); b.setDate(b.getDate() + 1);
+    return { a: +a, b: +b, d: s.segs.reduce((q, x) => q + Math.max(0, Math.min(x[1], +b) - Math.max(x[0], +a)), 0), n: neufs.filter(x => x[0] >= a && x[0] < b).length }; }) : [];
+  return `<div class="page">${tete}<div class="liste">
+    <div class="bloc"><dl class="chiffres">${chiffre('Allumée', s.allumages, 'fois')}${chiffre('Temps allumée', duree(s.allumee))}${chiffre('Durée moyenne', neufs.length ? duree(neufs.reduce((q, [a, b]) => q + b - a, 0) / neufs.length) : '–')}${chiffre('La plus longue', durees.length ? duree(Math.max(...durees)) : '–')}${temps.length ? chiffre('Au plus bas', deg(Math.min(...temps))) + chiffre('Au plus haut', deg(Math.max(...temps))) : ''}</dl>
+      <p class="mut" style="margin-top:14px">${resume}${manque}</p></div>
+    ${sem ? `<div class="bloc"><h2>Jour par jour</h2><ul class="lignes">${jours.map(j => `<li><span class="j">${j.a === new Date().setHours(0, 0, 0, 0) ? 'Auj.' : new Date(j.a).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })}</span>${s.premier === null || j.b <= s.premier ? '<span class="mut" style="flex:1">Pas de données</span>' : `<span class="b"><i style="width:${j.d / 864e3}%"></i></span><span class="d"><b>${duree(j.d)}</b><small>${j.n} fois</small></span>`}</li>`).join('')}</ul></div>`
+      : temps.length > 1 ? `<div class="bloc"><h2>Température lue par la clim</h2><svg class="graphe" data-g="${i}" role="img" aria-label="Température entre ${deg(Math.min(...temps))} et ${deg(Math.max(...temps))}"></svg></div>` : ''}
+    ${l.length ? `<div class="bloc"><h2>${s.segs.length > 20 ? 'Les 20 derniers allumages' : 'Chaque allumage'}</h2><ul class="lignes">${l.map(([a, b, x]) => `<li><span>${x.avant ? 'Déjà allumée avant' : jourCourt(a) + ' à ' + heure(a)}<small>${Object.keys(x.modes).map(m => NOMS_MODE[m] || 'Allumée').join(', ')}, ${x.encours ? (perdue ? 'suite inconnue' : 'encore allumée') : `éteinte ${!x.avant && jourCourt(a) === jourCourt(b) ? '' : jourCourt(b).toLowerCase() + ' '}à ${heure(b)}`}</small></span><b>${duree(b - a)}</b></li>`).join('')}</ul></div>
+    <div class="bloc"><h2>Modes utilisés</h2><ul class="lignes">${Object.entries(modes).sort((a, b) => b[1] - a[1]).map(([m, d]) => `<li><span>${NOMS_MODE[m] || 'Autre'}</span><b>${duree(d)}</b></li>`).join('')}</ul></div>` : ''}</div>
+    <p class="mut">Les allumages de moins d'une minute ne sont pas comptés.${sem ? '' : ' Le capteur est dans la clim : il monte quand elle chauffe.'}</p></div>`;
 }
 function tracer(sel) { // sel = { i, t } : point touché sur une courbe
   const vals = (stats?.res || []).flatMap(s => s.temp.map(p => p.v)); if (!vals.length) return;
@@ -529,7 +584,7 @@ function ongletProg() {
 function ongletParam() {
   const a = store.get('ambiance') || 'heure';
   return `<div class="page"><h1>Paramètres</h1><div class="liste"><div class="bloc"><h2>Ambiance</h2><p class="mut">« Auto » suit le lever et le coucher du soleil.</p><div class="seg">${[['heure', 'Auto'], ['jour', 'Jour'], ['nuit', 'Nuit']].map(([v, n]) => `<button data-a="ambiance" data-v="${v}" class="${a === v ? 'sel' : ''}" aria-pressed="${a === v}">${n}</button>`).join('')}</div></div>
-    <div class="bloc"><h2>Compte FGLair</h2><p class="mut" style="margin-bottom:12px;overflow-wrap:anywhere">${esc(store.get('email') || 'Connecté')}${maj ? ', à jour à ' + heure(maj) : ''}</p><button class="bt" data-a="recharge">${I('relire')}Recharger l'appli</button><p class="mut" style="margin-top:10px">Nouvelle version, mise à jour du 23 décembre (3)</p><button class="bt stop" data-a="deco">Se déconnecter</button></div></div></div>`;
+    <div class="bloc"><h2>Compte FGLair</h2><p class="mut" style="margin-bottom:12px;overflow-wrap:anywhere">${esc(store.get('email') || 'Connecté')}${maj ? ', à jour à ' + heure(maj) : ''}</p><button class="bt" data-a="recharge">${I('relire')}Recharger l'appli</button><p class="mut" style="margin-top:10px">Nouvelle version, mise à jour du 23 décembre (4)</p><button class="bt stop" data-a="deco">Se déconnecter</button></div></div></div>`;
 }
 function loginForm(err) {
   tabs.hidden = true; cle = null; data = []; vue = null; store.del('dernier_etat');
@@ -565,15 +620,15 @@ function fondre(a, b) {
 }
 let cle = null;
 function draw() {
-  const c = trouver(vue), k = c ? c.dsn : ['stats', 'prog', 'param'].includes(vue) ? vue : '';
+  const c = trouver(vue), k = c ? c.dsn : ['prog', 'param'].includes(vue) || enStats() ? vue : '', onglet = c ? '' : k.split(':')[0];
   tabs.hidden = false;
-  tabs.innerHTML = [['', 'Accueil', 'maison'], ['stats', 'Stats', 'stats'], ['prog', 'Horaires', 'horloge'], ['param', 'Paramètres', 'regl']].map(([v, n, i]) => `<button data-tab="${v}" class="${(c ? '' : k) === v ? 'act' : ''}" ${(c ? '' : k) === v ? 'aria-current="page"' : ''}>${I(i)}${n}</button>`).join('');
-  if (k === 'stats' && !stats) chargerStats();
-  const html = !data.length && k !== 'param' ? '<div class="page"><h1>Aucune clim</h1><p class="mut">Ce compte FGLair ne contient aucune clim.</p></div>' : c ? detail(c) : k === 'stats' ? ongletStats() : k === 'prog' ? ongletProg() : k === 'param' ? ongletParam() : accueil();
+  tabs.innerHTML = [['', 'Accueil', 'maison'], ['stats', 'Stats', 'stats'], ['prog', 'Horaires', 'horloge'], ['param', 'Paramètres', 'regl']].map(([v, n, i]) => `<button data-tab="${v}" class="${onglet === v ? 'act' : ''}" ${onglet === v ? 'aria-current="page"' : ''}>${I(i)}${n}</button>`).join('');
+  if (onglet === 'stats' && !stats) chargerStats();
+  const html = !data.length && k !== 'param' ? '<div class="page"><h1>Aucune clim</h1><p class="mut">Ce compte FGLair ne contient aucune clim.</p></div>' : c ? detail(c) : k === 'stats' ? ongletStats() : onglet === 'stats' ? detailStats(k.slice(6)) : k === 'prog' ? ongletProg() : k === 'param' ? ongletParam() : accueil();
   if (cle === k) { const t = document.createElement('main'); t.id = 'app'; t.innerHTML = html; fondre(app, t); }
   else { app.innerHTML = html; cle = k; }
   charge(busy > 0);
-  if (k === 'stats' && stats) tracer();
+  if (onglet === 'stats' && stats) tracer();
 }
 // On entre dans la pièce touchée : elle s'agrandit jusqu'à devenir l'écran.
 function aller(v, apres, direct) {
@@ -627,12 +682,15 @@ document.addEventListener('click', e => {
     if (vue && !trouver(vue) && v) history.replaceState({ vue: v }, ''); else history.pushState({ vue: v }, '');
     return aller(v);
   }
+  const st = e.target.closest('[data-stat]');
+  if (st) { buzz(); periode = '24h'; const v = 'stats:' + st.dataset.stat; history.pushState({ vue: v }, ''); return aller(v); }
   const o = e.target.closest('[data-ouvre]');
   if (o) { buzz(); history.pushState({ vue: o.dataset.ouvre }, ''); return aller(o.dataset.ouvre, o.hasAttribute('data-prog') ? () => document.getElementById('horaires').scrollIntoView() : null); }
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a, c = trouver(b.dataset.dsn || b.closest('.detail')?.dataset.dsn);
   if (a === 'relire') { buzz(); load(); }
   else if (a === 'retour') { buzz(); history.back(); }
+  else if (a === 'periode') { buzz(); periode = b.dataset.v; draw(); }
   else if (a === 'recharge') location.replace(location.pathname + '?v=' + Date.now());
   else if (a === 'deco') { ['access', 'refresh', 'exp'].forEach(store.del); loginForm(); }
   else if (a === 'ambiance') { buzz(); store.set('ambiance', b.dataset.v); ambiance(); draw(); }
@@ -659,7 +717,7 @@ document.addEventListener('click', e => {
     programmer(c, bl.dataset.key, { at: d.getTime(), h: inp.value, mode: c.dernier || 6, quotidien: bl.querySelector('[type=checkbox]').checked });
   }
 });
-addEventListener('resize', () => { if (vue === 'stats' && stats) tracer(); });
+addEventListener('resize', () => { if (enStats() && stats) tracer(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get('refresh')) { ambiance(); load(); } });
 setInterval(() => { ambiance(); if (!document.hidden && !busy && !document.activeElement?.matches('input:not([type=range])') && !Object.values(timers).some(Boolean) && store.get('refresh')) load(); }, 30000);
 try { navigator.storage?.persist?.(); } catch {}
