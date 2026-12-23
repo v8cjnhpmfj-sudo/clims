@@ -286,11 +286,17 @@ async function etat(dsn) {
   const l = await api('GET', `/apiv1/dsns/${dsn}/properties.json?` + PROPS.map(n => 'names[]=' + n).join('&'));
   const p = {}, dates = {}; for (const { property: x } of l) { p[x.name] = x.value; dates[x.name] = x.data_updated_at; }
   const silencieuse = await muette(dsn, p.refresh, dates), demande = demanderMesures(dsn);
+  // Liaison Fujitsu bloquée, mais relais en route sur le PC (clim/relais.js) : il transmet les ordres et donne l'état réel.
+  let relais = null;
+  if (silencieuse) try {
+    const r = JSON.parse((await api('GET', `/apiv1/dsns/${dsn}/data/relais.json`)).datum.value);
+    if (Date.now() - r.vu < 240000 && r.etat) { relais = silencieuse; for (const [k, v] of Object.entries(r.etat)) if (!(Date.parse(dates[k]) > r.lu)) p[k] = v; }
+  } catch {}
   // Une clim met jusqu'à 25 s à confirmer : d'ici là, on garde affiché l'ordre envoyé.
   for (const [k, o] of Object.entries(attente[dsn] || {})) { if (p[k] === o.v || Date.now() > o.fin) delete attente[dsn][k]; else p[k] = o.v; }
   const t = p.display_temperature;
   const c = {
-    dsn, muette: silencieuse, mode: p.operation_mode, consigne: p.adjust_temperature != null ? p.adjust_temperature / 10 : 20, ventil: p.fan_speed,
+    dsn, muette: relais ? null : silencieuse, relais, mode: p.operation_mode, consigne: p.adjust_temperature != null ? p.adjust_temperature / 10 : 20, ventil: p.fan_speed,
     balayage: p.af_vertical_swing, powerful: p.powerful_mode, eco: p.economy_mode, minheat: p.min_heat, lownoise: p.outdoor_low_noise,
     caps: p.device_capabilities || FULL_CAPS, piece: t ? Math.round((t / 100 - 50) * 2) / 2 : null,
   };
@@ -444,7 +450,7 @@ function detail(c) {
       <h1>${n}</h1><div class="consigne">${t}°</div><div class="ici">${!c.enLigne ? 'Clim hors ligne' : c.muette ? `${c.piece != null ? deg(c.piece) + ', d' : 'D'}ernière mesure ${depuisQuand(c.muette).replace(/^(?=\d)/, 'à ')}` : c.piece != null ? `Il fait ${deg(c.piece)} dans la pièce` : ''}</div>${decor(c)}</section>
     <section class="panneau p m${m}">
       ${c.muette ? `<div class="panne" role="alert"><h2>${I('alerte')}Cette clim ne répond plus</h2><p>Aucune réponse depuis ${depuisQuand(c.muette)}. Les ordres arrivent chez Fujitsu, mais pas jusqu'à elle. En attendant, utilisez la télécommande.</p>
-        <p>Pour la reconnecter, sans couper le courant : appuyez sur WPS sur la Livebox, puis sur le bouton Wi-Fi avec les flèches en rond de la clim. Comptez dix minutes. Elle appliquera peut-être le dernier ordre envoyé.</p></div>` : ''}
+        <p>Pour la reconnecter, sans couper le courant : appuyez sur WPS sur la Livebox, puis sur le bouton Wi-Fi avec les flèches en rond de la clim. Comptez dix minutes. Elle appliquera peut-être le dernier ordre envoyé.</p></div>` : c.relais ? `<p class="mut">Commandée par le PC, à laisser allumé : sa liaison avec Fujitsu est bloquée depuis ${depuisQuand(c.relais)}. Comptez quelques secondes par ordre.</p>` : ''}
       <div><h2>${o ? 'Température' : 'Température au prochain allumage'}</h2><div class="regle ${c.minheat ? 'bloque' : ''}"><button data-a="t" data-d="-1" aria-label="Moins chaud">${I('moins')}</button>
         <div class="glis"><input id="temp" type="range" min="16" max="30" step="1" value="${Math.round(c.consigne)}" style="--f:${fr(c.consigne)}" aria-label="Température demandée" ${c.minheat ? 'disabled' : ''}>${[16, 20, 25, 30].map(v => `<span style="--f:${fr(v)}">${v}°</span>`).join('')}</div>
         <button data-a="t" data-d="1" aria-label="Plus chaud">${I('plus')}</button></div>${c.minheat ? '<p class="mut">Le mode 10 °C Heat est actif : coupez-le plus bas pour choisir la température.</p>' : ''}</div>
@@ -476,7 +482,7 @@ async function chargerStats() {
       [mesures, modes, avant] = await Promise.all([historique(c.dsn, 'display_temperature', depuis), historique(c.dsn, 'operation_mode', depuis),
         api('GET', `/apiv1/dsns/${c.dsn}/properties/operation_mode/datapoints.json?limit=1&filter[created_at_end_date]=${iso(depuis)}`)]);
     } catch { return { dsn: c.dsn, temp: [], segs: [], allumee: 0, erreur: true }; }
-    const arret = c.muette || fin; // muette : après sa dernière réponse, on ne sait plus rien
+    const arret = c.muette || c.relais || fin; // muette : après sa dernière réponse, on ne sait plus rien
     const temp = mesures.filter(p => p.v).map(p => ({ t: p.t, v: Math.round((p.v / 100 - 50) * 2) / 2 }));
     const segs = [];
     let on = (avant.at(-1)?.datapoint.value || 0) > 0, t0 = depuis;
@@ -490,7 +496,7 @@ const duree = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + ' mi
 function ongletStats() {
   if (!stats) return '<div class="page"><h1>Dernières 24 heures</h1><p class="mut">Lecture des mesures…</p></div>';
   return `<div class="page"><h1>Dernières 24 heures</h1><p class="mut">La courbe est la température lue par la clim, la bande colorée montre quand elle était allumée.</p>
-    <div class="liste">${stats.res.map((s, i) => { const c = trouver(s.dsn), v = s.temp.map(p => p.v); return `<div class="bloc"><div class="h"><h2>${esc(nomDe(c))}</h2><b>${s.erreur ? '' : 'Allumée ' + duree(s.allumee)}</b></div>${v.length > 1 ? `<svg class="graphe" data-g="${i}" role="img" aria-label="Température entre ${deg(Math.min(...v))} et ${deg(Math.max(...v))}"></svg>` : `<p class="mut" style="margin-top:10px">${s.erreur ? "Fujitsu n'a pas donné les mesures de cette clim." : 'Pas assez de mesures sur 24 h.'}</p>`}${c.muette ? `<p class="mut">Ne répond plus depuis ${depuisQuand(c.muette)}.</p>` : ''}</div>`; }).join('')}</div>
+    <div class="liste">${stats.res.map((s, i) => { const c = trouver(s.dsn), v = s.temp.map(p => p.v); return `<div class="bloc"><div class="h"><h2>${esc(nomDe(c))}</h2><b>${s.erreur ? '' : 'Allumée ' + duree(s.allumee)}</b></div>${v.length > 1 ? `<svg class="graphe" data-g="${i}" role="img" aria-label="Température entre ${deg(Math.min(...v))} et ${deg(Math.max(...v))}"></svg>` : `<p class="mut" style="margin-top:10px">${s.erreur ? "Fujitsu n'a pas donné les mesures de cette clim." : 'Pas assez de mesures sur 24 h.'}</p>`}${c.muette || c.relais ? `<p class="mut">Fujitsu ne reçoit plus ses mesures depuis ${depuisQuand(c.muette || c.relais)}.</p>` : ''}</div>`; }).join('')}</div>
     <p class="mut">Le capteur est dans la clim : il monte quand elle chauffe et juste après l'arrêt. Ces clims ne donnent pas leur consommation électrique.</p></div>`;
 }
 function tracer(sel) { // sel = { i, t } : point touché sur une courbe
@@ -523,7 +529,7 @@ function ongletProg() {
 function ongletParam() {
   const a = store.get('ambiance') || 'heure';
   return `<div class="page"><h1>Paramètres</h1><div class="liste"><div class="bloc"><h2>Ambiance</h2><p class="mut">« Auto » suit le lever et le coucher du soleil.</p><div class="seg">${[['heure', 'Auto'], ['jour', 'Jour'], ['nuit', 'Nuit']].map(([v, n]) => `<button data-a="ambiance" data-v="${v}" class="${a === v ? 'sel' : ''}" aria-pressed="${a === v}">${n}</button>`).join('')}</div></div>
-    <div class="bloc"><h2>Compte FGLair</h2><p class="mut" style="margin-bottom:12px;overflow-wrap:anywhere">${esc(store.get('email') || 'Connecté')}${maj ? ', à jour à ' + heure(maj) : ''}</p><button class="bt" data-a="recharge">${I('relire')}Recharger l'appli</button><p class="mut" style="margin-top:10px">Nouvelle version, mise à jour du 23 décembre (2)</p><button class="bt stop" data-a="deco">Se déconnecter</button></div></div></div>`;
+    <div class="bloc"><h2>Compte FGLair</h2><p class="mut" style="margin-bottom:12px;overflow-wrap:anywhere">${esc(store.get('email') || 'Connecté')}${maj ? ', à jour à ' + heure(maj) : ''}</p><button class="bt" data-a="recharge">${I('relire')}Recharger l'appli</button><p class="mut" style="margin-top:10px">Nouvelle version, mise à jour du 23 décembre (3)</p><button class="bt stop" data-a="deco">Se déconnecter</button></div></div></div>`;
 }
 function loginForm(err) {
   tabs.hidden = true; cle = null; data = []; vue = null; store.del('dernier_etat');
